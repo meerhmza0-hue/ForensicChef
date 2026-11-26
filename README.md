@@ -1,0 +1,38 @@
+# Lastlight
+
+Linux log forensics that runs entirely in your browser. Drop in `auth.log`, `syslog`, `wtmp`, `btmp` (plain or `.gz`) and get searchable records plus security views. **Nothing is uploaded**: the production build ships a Content-Security-Policy with `connect-src 'none'`, so the page and its worker cannot make any network request.
+
+## Supported formats
+| Format | Notes |
+|---|---|
+| Syslog text: auth.log, secure, syslog, messages, kern.log | RFC 3164 (year inferred from file mtime), RFC 5424, rsyslog ISO-8601; multi-line continuations folded |
+| wtmp / btmp / utmp | Linux x86-64 / ARM64 `struct utmp` (384-byte records), IPv4 + IPv6 |
+| gzip / zlib | Decompressed natively (`DecompressionStream`), including rotated `*.N.gz` |
+| Anything else | Plain text, one record per line, leading ISO timestamp detected |
+
+Security events extracted: SSH failed/accepted/invalid user/max attempts/pre-auth, PAM failures, sudo commands/failures/denials, su, session open/close, useradd/userdel/groupadd/usermod/passwd.
+
+## Views
+- **Overview**: volume timeline (click a bar to drill in), top programs/hosts/severities/events
+- **Records**: virtualized table, filter language, field chips (click to filter, shift-click to exclude), CSV/NDJSON export
+- **SSH attacks**: failures per source IP, usernames tried, peak rate, and **IPs that failed then succeeded**
+- **Logins & reboots**: wtmp session reconstruction (matches `last`), boots, accepted SSH logins
+- **Privilege & accounts**: sudo/su timeline, per-user elevation counts, account changes
+
+## Filter syntax
+`word` · `"a phrase"` · `field:value` (substring) · `field:=value` (exact) · `/regex/` · `after:2024-03-01T10:00` · `before:…` · prefix `-` to negate.
+Fields: `app host pid level message` plus extracted ones (`event user src_ip`/`ip port method command target_user …`).
+
+## Develop
+```sh
+npm install
+npm run dev      # dev server (no CSP, needs HMR websocket)
+npm test         # parser + analysis tests against fixtures in tests/fixtures
+npm run check    # type check
+npm run build    # static site in dist/ with CSP meta tag
+npm run preview  # serve dist/ with CSP as a real HTTP header
+```
+`dist/` is a static site that can be hosted anywhere or opened from a local web server.
+
+## Architecture
+`src/core` worker protocol, decompression, line splitting · `src/parsers` plugin per format (`detect` + `parse`), registered in `parsers/index.ts` · `src/views` pure analysis/filter functions (unit tested) · `src/ui` Svelte 5 components.

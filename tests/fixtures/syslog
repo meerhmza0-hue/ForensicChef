@@ -1,0 +1,9 @@
+<34>1 2024-03-01T10:00:00.123456+02:00 mymachine.example.com su - ID47 - 'su root' failed for lonvick on /dev/pts/8
+<165>1 2024-03-01T22:14:15.003Z host2 evntslog - ID47 [exampleSDID@32473 iut="3" eventSource="Application"] An application event log entry
+2024-03-01T10:00:00.000000+00:00 web1 kernel: [    0.000000] Linux version 6.1.0-18-amd64
+2024-03-01T10:00:01.500000+00:00 web1 systemd[1]: Started Session 4 of User alice.
+<13>Mar  1 10:00:02 web1 myapp: hello with pri
+Mar  1 10:00:03 web1 kernel: Call trace:
+ dump_stack+0x10/0x20
+ panic+0x100/0x300
+garbage line without stamp

@@ -1,0 +1,108 @@
+import type { FileInfo, FromWorker, LogRecord } from '../core/types';
+import ParserWorker from '../core/worker?worker';
+
+export type View = 'records' | 'attacks' | 'sessions' | 'privilege' | 'overview';
+
+class Store {
+  /** Raw (non-deep-reactive) for performance: replaced wholesale on change. */
+  records = $state.raw<LogRecord[]>([]);
+  files = $state<FileInfo[]>([]);
+  pending = $state<{ id: number; name: string }[]>([]);
+  errors = $state<string[]>([]);
+  view = $state<View>('overview');
+  query = $state('');
+  hiddenFiles = $state<number[]>([]);
+
+  private worker: Worker | null = null;
+  private nextId = 1;
+  private buffers = new Map<number, LogRecord[]>();
+
+  private getWorker(): Worker {
+    if (this.worker) return this.worker;
+    const w = new ParserWorker();
+    w.onmessage = (ev: MessageEvent<FromWorker>) => this.onMessage(ev.data);
+    this.worker = w;
+    return w;
+  }
+
+  private onMessage(m: FromWorker) {
+    if (m.type === 'batch') {
+      let buf = this.buffers.get(m.fileId);
+      if (!buf) this.buffers.set(m.fileId, (buf = []));
+      for (const r of m.records) buf.push(r);
+    } else if (m.type === 'done') {
+      const recs = this.buffers.get(m.info.id) ?? [];
+      this.buffers.delete(m.info.id);
+      this.records = mergeByTime(this.records, recs);
+      this.files.push(m.info);
+      this.pending = this.pending.filter((p) => p.id !== m.info.id);
+    } else {
+      this.buffers.delete(m.fileId);
+      this.errors.push(`${m.name}: ${m.message}`);
+      this.pending = this.pending.filter((p) => p.id !== m.fileId);
+    }
+  }
+
+  addFiles(list: FileList | File[], parser?: string) {
+    for (const file of Array.from(list)) {
+      const id = this.nextId++;
+      this.pending.push({ id, name: file.name });
+      this.getWorker().postMessage({ type: 'parse', file, fileId: id, parser });
+    }
+  }
+
+  reparse(id: number, parser: string, file: File) {
+    this.removeFile(id);
+    this.addFiles([file], parser);
+  }
+
+  removeFile(id: number) {
+    this.records = this.records.filter((r) => r.file !== id);
+    this.files = this.files.filter((f) => f.id !== id);
+    this.hiddenFiles = this.hiddenFiles.filter((x) => x !== id);
+  }
+
+  clear() {
+    this.records = [];
+    this.files = [];
+    this.errors = [];
+    this.hiddenFiles = [];
+    this.worker?.terminate();
+    this.worker = null;
+  }
+
+  toggleFile(id: number) {
+    this.hiddenFiles = this.hiddenFiles.includes(id) ? this.hiddenFiles.filter((x) => x !== id) : [...this.hiddenFiles, id];
+  }
+
+  /** Jump to the records view with a filter — the "pivot" used by every analysis view. */
+  pivot(q: string) {
+    this.query = q;
+    this.view = 'records';
+  }
+}
+
+/** Stable merge of two time-sorted-ish arrays; records without a timestamp keep file order at the end. */
+function mergeByTime(a: LogRecord[], b: LogRecord[]): LogRecord[] {
+  const key = (r: LogRecord) => r.ts ?? Infinity;
+  const bs = [...b].sort((x, y) => key(x) - key(y) || x.i - y.i);
+  if (!a.length) return bs;
+  const out: LogRecord[] = new Array(a.length + bs.length);
+  let i = 0, j = 0, k = 0;
+  while (i < a.length && j < bs.length) out[k++] = key(a[i]) <= key(bs[j]) ? a[i++] : bs[j++];
+  while (i < a.length) out[k++] = a[i++];
+  while (j < bs.length) out[k++] = bs[j++];
+  return out;
+}
+
+export const store = new Store();
+
+/** Save data to the user's disk. Uses a local blob URL; nothing leaves the browser. */
+export function download(name: string, text: string, type = 'text/plain') {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

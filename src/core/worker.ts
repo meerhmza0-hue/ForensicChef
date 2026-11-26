@@ -1,0 +1,33 @@
+/// <reference lib="webworker" />
+import type { FromWorker, LogRecord, ToWorker } from './types';
+import { unwrap } from './decompress';
+import { PARSERS, baseName, pickParser } from '../parsers';
+
+const post = (m: FromWorker) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m);
+
+self.onmessage = async (ev: MessageEvent<ToWorker>) => {
+  const msg = ev.data;
+  if (msg.type !== 'parse') return;
+  const { file, fileId } = msg;
+  const t0 = performance.now();
+  try {
+    const raw = new Uint8Array(await file.arrayBuffer());
+    const { data, chain } = await unwrap(raw);
+    const name = baseName(file.name);
+    const parser = (msg.parser && PARSERS.find((p) => p.id === msg.parser)) || pickParser(data.subarray(0, 65536), name);
+    let records = 0;
+    let errors = 0;
+    parser.parse(data, { fileName: name, lastModified: file.lastModified, fileId }, (batch: LogRecord[]) => {
+      records += batch.length;
+      for (const r of batch) if (r.fields.unparsed) errors++;
+      post({ type: 'batch', fileId, records: batch });
+    });
+    post({
+      type: 'done',
+      info: { id: fileId, name: file.name, size: file.size, parser: parser.id, compressed: chain.join('+') || null,
+        records, errors, ms: Math.round(performance.now() - t0) },
+    });
+  } catch (e) {
+    post({ type: 'error', fileId, name: file.name, message: e instanceof Error ? e.message : String(e) });
+  }
+};

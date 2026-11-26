@@ -1,0 +1,19 @@
+Mar  1 10:00:00 web1 sshd[2001]: Invalid user admin from 198.51.100.23 port 51234
+Mar  1 10:00:01 web1 sshd[2001]: Failed password for invalid user admin from 198.51.100.23 port 51234 ssh2
+Mar  1 10:00:03 web1 sshd[2002]: Failed password for root from 198.51.100.23 port 51240 ssh2
+Mar  1 10:00:05 web1 sshd[2003]: Failed password for root from 198.51.100.23 port 51244 ssh2
+Mar  1 10:00:07 web1 sshd[2004]: error: maximum authentication attempts exceeded for root from 198.51.100.23 port 51244 ssh2 [preauth]
+Mar  1 10:00:09 web1 sshd[2005]: Connection closed by authenticating user root 198.51.100.23 port 51250 [preauth]
+Mar  1 10:05:00 web1 sshd[2010]: Accepted publickey for deploy from 198.51.100.23 port 51300 ssh2: ED25519 SHA256:abc
+Mar  1 09:15:00 web1 sshd[1201]: Accepted password for alice from 203.0.113.7 port 40022 ssh2
+Mar  1 09:15:00 web1 sshd[1201]: pam_unix(sshd:session): session opened for user alice(uid=1000) by (uid=0)
+Mar  1 09:30:12 web1 sudo:    alice : TTY=pts/0 ; PWD=/home/alice ; USER=root ; COMMAND=/usr/bin/apt update
+Mar  1 09:31:00 web1 sudo:      eve : 3 incorrect password attempts ; TTY=pts/2 ; PWD=/tmp ; USER=root ; COMMAND=/bin/bash
+Mar  1 09:32:00 web1 sudo:      eve : user NOT in sudoers ; TTY=pts/2 ; PWD=/tmp ; USER=root ; COMMAND=/bin/cat /etc/shadow
+Mar  1 09:33:00 web1 su: pam_unix(su-l:session): session opened for user root(uid=0) by alice(uid=1000)
+Mar  1 09:34:00 web1 sudo: pam_unix(sudo:auth): authentication failure; logname=eve uid=1001 euid=0 tty=/dev/pts/2 ruser=eve rhost=  user=eve
+Mar  1 09:40:00 web1 useradd[3001]: new user: name=backdoor, UID=1337, GID=1337, home=/home/backdoor, shell=/bin/bash, from=/dev/pts/0
+Mar  1 09:41:00 web1 usermod[3002]: add 'backdoor' to group 'sudo'
+Mar  1 09:42:00 web1 passwd[3003]: pam_unix(passwd:chauthtok): password changed for backdoor
+Mar  1 11:45:30 web1 sshd[1201]: pam_unix(sshd:session): session closed for user alice
+Mar  1 12:00:00 web1 CRON[4000]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)

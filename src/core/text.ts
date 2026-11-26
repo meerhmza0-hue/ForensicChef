@@ -27,5 +27,5 @@ export function textRatio(b: Uint8Array): number {
 }
 
 export function headText(b: Uint8Array, n = 16384): string[] {
-  return decoder.decode(b.subarray(0, n)).split('\n').slice(0, -1).filter((l) => l.trim());
+  return decoder.decode(b.subarray(0, n)).split(/\r?\n/).slice(0, -1).filter((l) => l.trim());
 }

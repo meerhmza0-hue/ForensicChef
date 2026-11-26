@@ -60,7 +60,7 @@
 <div class="shell">
   <header>
     <div class="brand"><svg class="logo" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1a7 7 0 0 0 0 14z" fill="currentColor"/></svg> ForensicChef</div>
-    <div class="tagline muted">Linux log forensics in your browser</div>
+    <div class="tagline muted">Forensic in Your Browser</div>
     <div class="privacy" title="A Content-Security-Policy with connect-src 'none' blocks every network request from this page. Files are read locally and never uploaded.">
       <span class="dot"></span> Offline-only · nothing leaves this tab
     </div>

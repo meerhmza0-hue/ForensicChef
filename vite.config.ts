@@ -24,7 +24,7 @@ export const CSP = [
 
 function csp(): Plugin {
   return {
-    name: 'lastlight-csp',
+    name: 'forensicchef-csp',
     apply: 'build',
     transformIndexHtml: (html) =>
       html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />`),

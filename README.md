@@ -1,4 +1,4 @@
-# Lastlight
+# ForensicChef
 
 Linux log forensics that runs entirely in your browser. Drop in `auth.log`, `syslog`, `wtmp`, `btmp` (plain or `.gz`) and get searchable records plus security views. **Nothing is uploaded**: the production build ships a Content-Security-Policy with `connect-src 'none'`, so the page and its worker cannot make any network request.
 

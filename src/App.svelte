@@ -34,7 +34,7 @@
 
 <div class="shell">
   <header>
-    <div class="brand"><svg class="logo" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1a7 7 0 0 0 0 14z" fill="currentColor"/></svg> Lastlight</div>
+    <div class="brand"><svg class="logo" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1a7 7 0 0 0 0 14z" fill="currentColor"/></svg> ForensicChef</div>
     <div class="tagline muted">Linux log forensics in your browser</div>
     <div class="privacy" title="A Content-Security-Policy with connect-src 'none' blocks every network request from this page. Files are read locally and never uploaded.">
       <span class="dot"></span> Offline-only · nothing leaves this tab
@@ -93,7 +93,7 @@
     {#if !store.records.length && !store.pending.length}
       <div class="welcome">
         <h1>Drop a log file to begin</h1>
-        <p class="muted">Lastlight parses Linux logs entirely inside this browser tab. Files are read from your disk by JavaScript running locally;
+        <p class="muted">ForensicChef parses Linux logs entirely inside this browser tab. Files are read from your disk by JavaScript running locally;
           a Content-Security-Policy forbids any network connection, so log contents cannot be sent anywhere.</p>
         <ul class="muted">
           <li><strong>Text:</strong> auth.log, secure, syslog, messages, kern.log (RFC 3164, RFC 5424, ISO-8601 rsyslog)</li>

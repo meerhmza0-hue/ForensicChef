@@ -41,8 +41,8 @@
     bind:value={draft} oninput={onInput} spellcheck="false" aria-label="Filter query" />
   {#if store.query}<button onclick={() => { draft = ''; store.query = ''; }}>Clear</button>{/if}
   <span class="count muted">{rows.length.toLocaleString()} / {recs.length.toLocaleString()}</span>
-  <button onclick={() => download('lastlight-export.csv', toCSV(rows), 'text/csv')}>CSV</button>
-  <button onclick={() => download('lastlight-export.ndjson', toNDJSON(rows), 'application/x-ndjson')}>NDJSON</button>
+  <button onclick={() => download('forensicchef-export.csv', toCSV(rows), 'text/csv')}>CSV</button>
+  <button onclick={() => download('forensicchef-export.ndjson', toNDJSON(rows), 'application/x-ndjson')}>NDJSON</button>
 </div>
 {#if compiled.error}<div class="qerr">Invalid filter: {compiled.error}</div>{/if}
 {#if !store.query}

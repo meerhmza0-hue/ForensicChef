@@ -6,6 +6,8 @@
   import SessionsView from './ui/SessionsView.svelte';
   import PrivilegeView from './ui/PrivilegeView.svelte';
   import OverviewView from './ui/OverviewView.svelte';
+  import { groupRotated } from './views/rotation';
+  import type { FileInfo } from './core/types';
 
   let dragging = $state(false);
   let input: HTMLInputElement;
@@ -28,7 +30,30 @@
   }
   const kb = (n: number) => (n > 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const parserName = (id: string) => PARSERS.find((p) => p.id === id)?.name ?? id;
+
+  // Rotated copies (auth.log.1, auth.log.2.gz …) collapse under the live file's name.
+  const groups = $derived(groupRotated(store.files));
+  let expanded = $state<string[]>([]);
+  const sum = (fs: FileInfo[], k: 'records' | 'size' | 'errors') => fs.reduce((n, f) => n + f[k], 0);
+  function indeterminate(node: HTMLInputElement, on: boolean) {
+    node.indeterminate = on;
+    return { update: (v: boolean) => { node.indeterminate = v; } };
+  }
 </script>
+
+{#snippet fileRow(f: FileInfo)}
+  <li class:hidden={store.hiddenFiles.includes(f.id)}>
+    <label>
+      <input type="checkbox" checked={!store.hiddenFiles.includes(f.id)} onchange={() => store.toggleFile(f.id)} />
+      <span class="fname" title={f.name}>{f.name}</span>
+    </label>
+    <button class="link x" title="Remove" aria-label="Remove {f.name}" onclick={() => store.removeFile(f.id)}>×</button>
+    <div class="meta muted">
+      {parserName(f.parser)}{f.compressed ? ` · ${f.compressed}` : ''} · {f.records.toLocaleString()} rec · {kb(f.size)} · {f.ms} ms
+      {#if f.errors}<span class="warn"> · {f.errors} unparsed</span>{/if}
+    </div>
+  </li>
+{/snippet}
 
 <svelte:window ondragover={(e) => { e.preventDefault(); dragging = true; }} ondragleave={(e) => { if (!e.relatedTarget) dragging = false; }} ondrop={drop} />
 
@@ -61,18 +86,29 @@
       <section>
         <div class="sect-head"><span>Files</span>{#if store.files.length}<button class="link small" onclick={() => store.clear()}>Clear all</button>{/if}</div>
         <ul class="files">
-          {#each store.files as f (f.id)}
-            <li class:hidden={store.hiddenFiles.includes(f.id)}>
-              <label>
-                <input type="checkbox" checked={!store.hiddenFiles.includes(f.id)} onchange={() => store.toggleFile(f.id)} />
-                <span class="fname" title={f.name}>{f.name}</span>
-              </label>
-              <button class="link x" title="Remove" aria-label="Remove {f.name}" onclick={() => store.removeFile(f.id)}>×</button>
-              <div class="meta muted">
-                {parserName(f.parser)}{f.compressed ? ` · ${f.compressed}` : ''} · {f.records.toLocaleString()} rec · {kb(f.size)} · {f.ms} ms
-                {#if f.errors}<span class="warn"> · {f.errors} unparsed</span>{/if}
-              </div>
-            </li>
+          {#each groups as g (g.key)}
+            {#if g.files.length === 1}
+              {@render fileRow(g.files[0])}
+            {:else}
+              {@const ids = g.files.map((f) => f.id)}
+              {@const shown = ids.filter((id) => !store.hiddenFiles.includes(id)).length}
+              {@const open = expanded.includes(g.key)}
+              <li class="group" class:hidden={!shown}>
+                <label>
+                  <input type="checkbox" checked={shown > 0} use:indeterminate={shown > 0 && shown < ids.length}
+                    onchange={(e) => { const show = shown < ids.length; store.setVisible(ids, show); e.currentTarget.checked = show; }} />
+                  <span class="fname" title="{g.name} and its rotated copies">{g.name}</span>
+                </label>
+                <button class="link caret" aria-expanded={open} aria-label="{open ? 'Hide' : 'Show'} the {ids.length} files of {g.name}"
+                  onclick={() => (expanded = open ? expanded.filter((k) => k !== g.key) : [...expanded, g.key])}>{open ? '▾' : '▸'}</button>
+                <button class="link x" title="Remove all {ids.length} files" aria-label="Remove {g.name} and its rotated copies" onclick={() => store.removeFiles(ids)}>×</button>
+                <div class="meta muted">
+                  {parserName(g.files[0].parser)} · {ids.length} files{shown < ids.length ? ` (${shown} shown)` : ''} · {sum(g.files, 'records').toLocaleString()} rec · {kb(sum(g.files, 'size'))}
+                  {#if sum(g.files, 'errors')}<span class="warn"> · {sum(g.files, 'errors')} unparsed</span>{/if}
+                </div>
+                {#if open}<ul class="files members">{#each g.files as f (f.id)}{@render fileRow(f)}{/each}</ul>{/if}
+              </li>
+            {/if}
           {/each}
           {#each store.pending as p (p.id)}<li class="muted">Parsing {p.name}…</li>{/each}
           {#each store.errors as e}<li class="err">{e}</li>{/each}
@@ -139,7 +175,9 @@
   .files label { display: flex; gap: 6px; align-items: center; padding-right: 18px; }
   .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
   .x { position: absolute; right: 0; top: 0; font-size: 16px; line-height: 1; color: var(--muted); }
-  .meta { font-size: 11px; padding-left: 22px; }
+  .group > label { padding-right: 40px; }
+  .caret { position: absolute; right: 20px; top: 0; font-size: 13px; line-height: 1.2; color: var(--muted); }
+  .members { margin: 8px 0 2px 22px; padding-left: 8px; border-left: 1px solid var(--border); }  .meta { font-size: 11px; padding-left: 22px; }
   .warn { color: var(--warn); }
   .err { color: var(--bad); font-size: 12px; }
   nav { padding: 8px; display: flex; flex-direction: column; gap: 2px; }

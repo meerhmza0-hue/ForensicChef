@@ -17,6 +17,8 @@ Linux log forensics that runs entirely in your browser. Drop in `auth.log`, `sys
 | gzip / zlib | Decompressed natively (`DecompressionStream`), including rotated `*.N.gz` |
 | Anything else | Plain text, one record per line, leading ISO timestamp detected |
 
+Rotated copies (`auth.log.1`, `auth.log.2.gz`, `messages-20240301`, archived `system@….journal`, `passwd-`) are grouped in the file list under the live file's name. Expand the group to show or hide individual rotations; all of them are merged into one timeline.
+
 Formats are detected by content, so renamed evidence files (`evidence-17.txt`) still route to the right parser.
 
 Security events extracted:

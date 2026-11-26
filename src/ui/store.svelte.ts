@@ -71,6 +71,19 @@ class Store {
     this.worker = null;
   }
 
+  removeFiles(ids: number[]) {
+    const drop = new Set(ids);
+    this.records = this.records.filter((r) => !drop.has(r.file));
+    this.files = this.files.filter((f) => !drop.has(f.id));
+    this.hiddenFiles = this.hiddenFiles.filter((x) => !drop.has(x));
+  }
+
+  /** Show or hide several files at once (a rotated-log group). */
+  setVisible(ids: number[], visible: boolean) {
+    const rest = this.hiddenFiles.filter((x) => !ids.includes(x));
+    this.hiddenFiles = visible ? rest : [...rest, ...ids];
+  }
+
   toggleFile(id: number) {
     this.hiddenFiles = this.hiddenFiles.includes(id) ? this.hiddenFiles.filter((x) => x !== id) : [...this.hiddenFiles, id];
   }

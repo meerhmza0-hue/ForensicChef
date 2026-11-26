@@ -1,4 +1,5 @@
 import type { LogRecord } from '../core/types';
+import { TECHNIQUES, classifyCommand } from './commands';
 
 /**
  * Extract security-relevant events from auth-style messages (sshd, sudo, su, PAM,
@@ -63,9 +64,18 @@ export function enrichSecurity(rec: LogRecord): void {
   for (const r of rules) {
     if (!r.app.test(app)) continue;
     const m = r.re.exec(rec.message);
-    if (m) { r.set(m, rec.fields); return; }
+    if (m) {
+      r.set(m, rec.fields);
+      if (typeof rec.fields.command === 'string') {
+        const t = classifyCommand(rec.fields.command);
+        if (t) rec.fields.technique = t.id;
+      }
+      return;
+    }
   }
 }
+
+const TECH_EVENTS = Object.fromEntries(TECHNIQUES.map((t) => [`cmd_${t.id}`, { label: `cmd: ${t.label}`, tone: t.tone }]));
 
 /** Human-readable labels and a coarse category for UI badges. */
 export const EVENT_INFO: Record<string, { label: string; tone: 'bad' | 'good' | 'warn' | 'info' }> = {
@@ -93,4 +103,42 @@ export const EVENT_INFO: Record<string, { label: string; tone: 'bad' | 'good' | 
   shutdown: { label: 'shutdown', tone: 'info' },
   runlevel: { label: 'runlevel change', tone: 'info' },
   failed_login: { label: 'failed login (btmp)', tone: 'bad' },
+  last_login: { label: 'last login (lastlog)', tone: 'info' },
+  // auditd
+  audit_login: { label: 'login (audit)', tone: 'good' },
+  audit_login_failed: { label: 'login failed (audit)', tone: 'bad' },
+  exec: { label: 'exec', tone: 'info' },
+  audit_rule_hit: { label: 'audit rule hit', tone: 'warn' },
+  audit_anomaly: { label: 'audit anomaly', tone: 'bad' },
+  audit_config_change: { label: 'audit rules changed', tone: 'warn' },
+  auditd_start: { label: 'auditd started', tone: 'info' },
+  auditd_end: { label: 'auditd stopped', tone: 'warn' },
+  auditd_abort: { label: 'auditd aborted', tone: 'bad' },
+  selinux_denied: { label: 'SELinux denied', tone: 'warn' },
+  service_start: { label: 'service started', tone: 'info' },
+  service_stop: { label: 'service stopped', tone: 'info' },
+  kernel_module: { label: 'kernel module loaded', tone: 'warn' },
+  account_modified: { label: 'account modified', tone: 'warn' },
+  group_deleted: { label: 'group deleted', tone: 'warn' },
+  role_changed: { label: 'role changed', tone: 'warn' },
+  // web
+  web_attack: { label: 'web attack pattern', tone: 'bad' },
+  // packages
+  pkg_install: { label: 'package installed', tone: 'info' },
+  pkg_upgrade: { label: 'package upgraded', tone: 'info' },
+  pkg_downgrade: { label: 'package downgraded', tone: 'warn' },
+  pkg_remove: { label: 'package removed', tone: 'warn' },
+  pkg_purge: { label: 'package purged', tone: 'warn' },
+  pkg_transaction: { label: 'package transaction', tone: 'info' },
+  // passwd / shadow / group
+  uid0_account: { label: 'extra UID 0 account', tone: 'bad' },
+  gid0_group: { label: 'extra GID 0 group', tone: 'bad' },
+  passwd_hash_inline: { label: 'hash in /etc/passwd', tone: 'bad' },
+  system_account_shell: { label: 'system account with shell', tone: 'warn' },
+  empty_password: { label: 'empty password', tone: 'bad' },
+  weak_password_hash: { label: 'weak password hash', tone: 'bad' },
+  password_set: { label: 'password set', tone: 'info' },
+  privileged_group: { label: 'admin group members', tone: 'warn' },
+  // shell history
+  ...TECH_EVENTS,
 };

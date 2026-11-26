@@ -46,7 +46,7 @@
       <button class="drop" class:dragging onclick={() => input.click()}>
         <strong>Drop log files</strong>
         <span class="muted">or click to browse</span>
-        <span class="muted small">auth.log · syslog · secure · messages · wtmp · btmp · utmp · .gz</span>
+        <span class="muted small">systemd .journal · auth.log · syslog · audit.log · access.log · wtmp · btmp · lastlog · dpkg/apt/yum · passwd/shadow · shell history · .gz</span>
       </button>
       <input bind:this={input} type="file" multiple hidden onchange={(e) => { const f = e.currentTarget.files; if (f) store.addFiles(f, forced || undefined); e.currentTarget.value = ''; }} />
       <label class="small muted force">Format
@@ -97,7 +97,13 @@
           a Content-Security-Policy forbids any network connection, so log contents cannot be sent anywhere.</p>
         <ul class="muted">
           <li><strong>Text:</strong> auth.log, secure, syslog, messages, kern.log (RFC 3164, RFC 5424, ISO-8601 rsyslog)</li>
-          <li><strong>Binary:</strong> wtmp, btmp, utmp (Linux x86-64 / ARM64)</li>
+          <li><strong>systemd journal:</strong> binary <code>.journal</code> files (regular &amp; compact, zstd / lz4 / xz), plus <code>journalctl -o json</code> and <code>-o export</code></li>
+          <li><strong>Audit:</strong> audit.log (auditd raw &amp; enriched), with hex-decoded commands</li>
+          <li><strong>Web:</strong> nginx / Apache access logs (common, combined, vhost), attack patterns tagged</li>
+          <li><strong>Packages:</strong> dpkg.log, apt history.log, yum.log, dnf.rpm.log</li>
+          <li><strong>Accounts:</strong> /etc/passwd, shadow, group — UID 0 backdoors, empty / weak hashes</li>
+          <li><strong>Shell history:</strong> bash, zsh, fish — reverse shells, history wiping, persistence flagged</li>
+          <li><strong>Binary:</strong> wtmp, btmp, utmp, lastlog (Linux x86-64 / ARM64)</li>
           <li><strong>Compressed:</strong> rotated <code>.gz</code> files are decompressed natively</li>
         </ul>
       </div>

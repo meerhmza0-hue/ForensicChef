@@ -6,7 +6,8 @@
 
   let { recs }: { recs: LogRecord[] } = $props();
   const PRIV = new Set(['sudo_command', 'sudo_failed', 'sudo_denied', 'su_session']);
-  const ACCT = new Set(['user_created', 'user_deleted', 'group_created', 'group_member_added', 'password_changed']);
+  const ACCT = new Set(['user_created', 'user_deleted', 'group_created', 'group_deleted', 'group_member_added', 'password_changed',
+    'account_modified', 'role_changed', 'uid0_account', 'gid0_group', 'empty_password', 'passwd_hash_inline']);
   const priv = $derived(recs.filter((r) => PRIV.has(String(r.fields.event))).reverse());
   const acct = $derived(recs.filter((r) => ACCT.has(String(r.fields.event))).reverse());
   const byUser = $derived.by(() => {

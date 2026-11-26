@@ -1,10 +1,24 @@
 import type { ParserPlugin } from '../core/types';
+import { accessLogParser } from './access';
+import { accountsParser } from './accounts';
+import { auditdParser } from './auditd';
+import { historyParser } from './history';
+import { journalParser } from './journal';
+import { lastlogParser } from './lastlog';
+import { packagesParser } from './packages';
 import { plaintextParser } from './plaintext';
 import { syslogParser } from './syslog';
 import { utmpParser } from './utmp';
 
-/** Registry of parser plugins. Add new formats here. */
-export const PARSERS: ParserPlugin[] = [utmpParser, syslogParser, plaintextParser];
+/**
+ * Registry of parser plugins. Add new formats here.
+ * Order matters on ties: specific formats come before syslog because several of them
+ * (dpkg.log, yum.log, dnf.rpm.log) also satisfy the generic syslog line patterns.
+ */
+export const PARSERS: ParserPlugin[] = [
+  journalParser, lastlogParser, utmpParser, auditdParser, accessLogParser, packagesParser, accountsParser, historyParser,
+  syslogParser, plaintextParser,
+];
 
 export function pickParser(head: Uint8Array, fileName: string): ParserPlugin {
   let best = plaintextParser;

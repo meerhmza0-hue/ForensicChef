@@ -31,7 +31,7 @@ export function bruteForce(records: LogRecord[]): Attacker[] {
       a.times.push(ts);
       const u = String(r.fields.user ?? '');
       if (u) a.users.set(u, (a.users.get(u) ?? 0) + 1);
-    } else if (ev === 'ssh_accepted' || ev === 'login') {
+    } else if (ev === 'ssh_accepted' || ev === 'login' || ev === 'audit_login') {
       const a = by.get(ip);
       if (a && a.failures > 0) a.successes.push({ user: String(r.fields.user ?? ''), ts, method: String(r.fields.method ?? ev) });
     }

@@ -50,9 +50,12 @@ export interface FileInfo {
 }
 
 /* ---- worker protocol ---- */
-export type ToWorker = { type: 'parse'; file: File; fileId: number; parser?: string };
+/** `depth` counts archive nesting (a zip inside a tar …) so a self-containing archive cannot loop. */
+export type ToWorker = { type: 'parse'; file: File; fileId: number; parser?: string; depth?: number };
 
 export type FromWorker =
   | { type: 'batch'; fileId: number; records: LogRecord[] }
   | { type: 'done'; info: FileInfo }
+  /** The file was an archive: its members come back as files to parse in turn. */
+  | { type: 'expanded'; fileId: number; name: string; kind: string; depth: number; files: File[]; skipped: Record<string, number> }
   | { type: 'error'; fileId: number; name: string; message: string };

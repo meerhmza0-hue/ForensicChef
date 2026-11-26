@@ -8,9 +8,11 @@
   import OverviewView from './ui/OverviewView.svelte';
   import { groupRotated } from './views/rotation';
   import type { FileInfo } from './core/types';
+  import { dropEntries, filesFromEntries, filesFromPicker } from './ui/folders';
 
   let dragging = $state(false);
   let input: HTMLInputElement;
+  let folderInput: HTMLInputElement;
   let forced = $state('');
 
   const recs = $derived(store.hiddenFiles.length ? store.records.filter((r) => !store.hiddenFiles.includes(r.file)) : store.records);
@@ -26,8 +28,22 @@
   function drop(e: DragEvent) {
     e.preventDefault();
     dragging = false;
-    if (e.dataTransfer?.files.length) store.addFiles(e.dataTransfer.files, forced || undefined);
+    const dt = e.dataTransfer;
+    if (!dt) return;
+    // Entries must be taken synchronously, inside the drop event.
+    const entries = dropEntries(dt);
+    if (entries) {
+      const label = entries.length === 1 ? entries[0].name : `${entries.length} dropped items`;
+      filesFromEntries(entries).then(({ files, skipped }) => addFolder(label, files, skipped))
+        .catch((err) => store.errors.push(`${label}: could not read folder (${err?.message ?? err})`));
+    } else if (dt.files.length) store.addFiles(dt.files, forced || undefined);
   }
+  function addFolder(label: string, files: File[], skipped: number) {
+    store.notes.push(`${label}: folder, ${files.length} file${files.length === 1 ? '' : 's'}${skipped ? ` (skipped ${skipped} empty or macOS metadata)` : ''}`);
+    store.addFiles(files, forced || undefined);
+  }
+  /** "log/apt/history.log" -> ["log/apt/", "history.log"] */
+  const splitPath = (p: string) => { const k = p.lastIndexOf('/') + 1; return [p.slice(0, k), p.slice(k)]; };
   const kb = (n: number) => (n > 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const parserName = (id: string) => PARSERS.find((p) => p.id === id)?.name ?? id;
 
@@ -45,8 +61,9 @@
   <li class:hidden={store.hiddenFiles.includes(f.id)}>
     <label>
       <input type="checkbox" checked={!store.hiddenFiles.includes(f.id)} onchange={() => store.toggleFile(f.id)} />
-      <span class="fname" title={f.name}>{f.name}</span>
+      <span class="fname" title={f.name}>{splitPath(f.name)[1]}</span>
     </label>
+    {#if splitPath(f.name)[0]}<div class="dir muted" title={f.name}>{splitPath(f.name)[0]}</div>{/if}
     <button class="link x" title="Remove" aria-label="Remove {f.name}" onclick={() => store.removeFile(f.id)}>×</button>
     <div class="meta muted">
       {parserName(f.parser)}{f.compressed ? ` · ${f.compressed}` : ''} · {f.records.toLocaleString()} rec · {kb(f.size)} · {f.ms} ms
@@ -70,10 +87,16 @@
     <section>
       <button class="drop" class:dragging onclick={() => input.click()}>
         <strong>Drop log files</strong>
-        <span class="muted">or click to browse</span>
-        <span class="muted small">systemd .journal · auth.log · syslog · audit.log · access.log · wtmp · btmp · lastlog · dpkg/apt/yum · passwd/shadow · shell history · .gz</span>
+        <span class="muted">files, folders or archives · or click to browse</span>
+        <span class="muted small">systemd .journal · auth.log · syslog · audit.log · access.log · wtmp · btmp · lastlog · dpkg/apt/yum · passwd/shadow · shell history · .gz .xz .zst · .tar .tar.gz .zip</span>
       </button>
+      <button class="link small pick-folder" onclick={() => folderInput.click()}>Choose a folder (e.g. /var/log)…</button>
       <input bind:this={input} type="file" multiple hidden onchange={(e) => { const f = e.currentTarget.files; if (f) store.addFiles(f, forced || undefined); e.currentTarget.value = ''; }} />
+      <input bind:this={folderInput} type="file" webkitdirectory multiple hidden onchange={(e) => {
+        const list = e.currentTarget.files;
+        if (list?.length) { const { files, skipped } = filesFromPicker(list); addFolder(files[0]?.name.split('/')[0] ?? 'folder', files, skipped); }
+        e.currentTarget.value = '';
+      }} />
       <label class="small muted force">Format
         <select bind:value={forced}>
           <option value="">Auto-detect</option>
@@ -82,7 +105,7 @@
       </label>
     </section>
 
-    {#if store.files.length || store.pending.length || store.errors.length}
+    {#if store.files.length || store.pending.length || store.errors.length || store.notes.length}
       <section>
         <div class="sect-head"><span>Files</span>{#if store.files.length}<button class="link small" onclick={() => store.clear()}>Clear all</button>{/if}</div>
         <ul class="files">
@@ -97,8 +120,9 @@
                 <label>
                   <input type="checkbox" checked={shown > 0} use:indeterminate={shown > 0 && shown < ids.length}
                     onchange={(e) => { const show = shown < ids.length; store.setVisible(ids, show); e.currentTarget.checked = show; }} />
-                  <span class="fname" title="{g.name} and its rotated copies">{g.name}</span>
+                  <span class="fname" title="{g.name} and its rotated copies">{splitPath(g.name)[1]}</span>
                 </label>
+                {#if splitPath(g.name)[0]}<div class="dir muted" title={g.name}>{splitPath(g.name)[0]}</div>{/if}
                 <button class="link caret" aria-expanded={open} aria-label="{open ? 'Hide' : 'Show'} the {ids.length} files of {g.name}"
                   onclick={() => (expanded = open ? expanded.filter((k) => k !== g.key) : [...expanded, g.key])}>{open ? '▾' : '▸'}</button>
                 <button class="link x" title="Remove all {ids.length} files" aria-label="Remove {g.name} and its rotated copies" onclick={() => store.removeFiles(ids)}>×</button>
@@ -110,7 +134,9 @@
               </li>
             {/if}
           {/each}
-          {#each store.pending as p (p.id)}<li class="muted">Parsing {p.name}…</li>{/each}
+          {#if store.pending.length > 3}<li class="muted">Parsing {store.pending.length} files…</li>
+          {:else}{#each store.pending as p (p.id)}<li class="muted">Parsing {p.name}…</li>{/each}{/if}
+          {#each store.notes as n}<li class="note muted">{n}</li>{/each}
           {#each store.errors as e}<li class="err">{e}</li>{/each}
         </ul>
       </section>
@@ -140,7 +166,8 @@
           <li><strong>Accounts:</strong> /etc/passwd, shadow, group — UID 0 backdoors, empty / weak hashes</li>
           <li><strong>Shell history:</strong> bash, zsh, fish — reverse shells, history wiping, persistence flagged</li>
           <li><strong>Binary:</strong> wtmp, btmp, utmp, lastlog (Linux x86-64 / ARM64)</li>
-          <li><strong>Compressed:</strong> rotated <code>.gz</code> files are decompressed natively</li>
+          <li><strong>Compressed:</strong> rotated <code>.gz</code>, <code>.xz</code> and <code>.zst</code> files are decompressed in the page</li>
+          <li><strong>Whole collections:</strong> drop a folder such as <code>/var/log</code>, or a <code>.tar</code>, <code>.tar.gz</code>, <code>.tar.xz</code> or <code>.zip</code> of one; every file inside is parsed</li>
         </ul>
       </div>
     {:else if store.view === 'records'}<RecordsView {recs} />
@@ -178,6 +205,9 @@
   .group > label { padding-right: 40px; }
   .caret { position: absolute; right: 20px; top: 0; font-size: 13px; line-height: 1.2; color: var(--muted); }
   .members { margin: 8px 0 2px 22px; padding-left: 8px; border-left: 1px solid var(--border); }  .meta { font-size: 11px; padding-left: 22px; }
+  .dir { font-size: 11px; padding-left: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note { font-size: 11px; }
+  .pick-folder { display: block; margin: 8px auto 0; }
   .warn { color: var(--warn); }
   .err { color: var(--bad); font-size: 12px; }
   nav { padding: 8px; display: flex; flex-direction: column; gap: 2px; }

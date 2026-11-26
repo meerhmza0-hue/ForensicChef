@@ -6,6 +6,8 @@ All fixtures are synthetic (documentation IP ranges, made-up hosts and users). N
 |---|---|
 | `gen-fixtures.cjs` | `audit.log`, `lastlog` — `node gen-fixtures.cjs ../` |
 | `gen-codec-vectors.py` | `codec/*.xz`, `codec/*.lz4` from Python's `lzma` (liblzma) and `lz4` (liblz4) — `python3 gen-codec-vectors.py ../codec` |
+| `gen-archives.py` | `archive/*` (tar GNU/pax, `.tar.gz`, `.tar.xz`, zip, ZIP64, nested) from the fixtures above with Python's `tarfile` / `zipfile` — `python3 gen-archives.py ..` |
+| (shell) | `codec/syslog.xz` = `xz -9 -c syslog`; `codec/syslog.zst` = level-19 `ZSTD_compress` from the system libzstd |
 | `gen-journal.py` | A Journal Export Format stream; fed to systemd's own writer to make `journal/*` |
 
 ## Journal files

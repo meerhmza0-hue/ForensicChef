@@ -9,6 +9,8 @@ class Store {
   files = $state<FileInfo[]>([]);
   pending = $state<{ id: number; name: string }[]>([]);
   errors = $state<string[]>([]);
+  /** One line per unpacked archive: what was in it and what was skipped. */
+  notes = $state<string[]>([]);
   view = $state<View>('overview');
   query = $state('');
   hiddenFiles = $state<number[]>([]);
@@ -36,6 +38,11 @@ class Store {
       this.records = mergeByTime(this.records, recs);
       this.files.push(m.info);
       this.pending = this.pending.filter((p) => p.id !== m.info.id);
+    } else if (m.type === 'expanded') {
+      this.pending = this.pending.filter((p) => p.id !== m.fileId);
+      const skipped = Object.entries(m.skipped).map(([why, n]) => `${n} ${why}`).join(', ');
+      this.notes.push(`${m.name}: ${m.kind} archive, ${m.files.length} file${m.files.length === 1 ? '' : 's'}${skipped ? ` (skipped ${skipped})` : ''}`);
+      this.addFiles(m.files, undefined, m.depth + 1);
     } else {
       this.buffers.delete(m.fileId);
       this.errors.push(`${m.name}: ${m.message}`);
@@ -43,11 +50,11 @@ class Store {
     }
   }
 
-  addFiles(list: FileList | File[], parser?: string) {
+  addFiles(list: FileList | File[], parser?: string, depth = 0) {
     for (const file of Array.from(list)) {
       const id = this.nextId++;
       this.pending.push({ id, name: file.name });
-      this.getWorker().postMessage({ type: 'parse', file, fileId: id, parser });
+      this.getWorker().postMessage({ type: 'parse', file, fileId: id, parser, depth });
     }
   }
 
@@ -66,6 +73,8 @@ class Store {
     this.records = [];
     this.files = [];
     this.errors = [];
+    this.notes = [];
+    this.pending = [];
     this.hiddenFiles = [];
     this.worker?.terminate();
     this.worker = null;

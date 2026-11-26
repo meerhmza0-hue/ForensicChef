@@ -1,6 +1,6 @@
 # ForensicChef
 
-Linux log forensics that runs entirely in your browser. Drop in `auth.log`, `syslog`, `wtmp`, `btmp` (plain or `.gz`) and get searchable records plus security views. **Nothing is uploaded**: the production build ships a Content-Security-Policy with `connect-src 'none'`, so the page and its worker cannot make any network request.
+Linux log forensics that runs entirely in your browser. Drop in `auth.log`, `syslog`, `wtmp`, `btmp` (plain or `.gz`), a whole `/var/log` folder, or a tar/zip of one, and get searchable records plus security views. **Nothing is uploaded**: the production build ships a Content-Security-Policy with `connect-src 'none'`, so the page and its worker cannot make any network request.
 
 ## Supported formats
 | Format | Notes |
@@ -14,7 +14,8 @@ Linux log forensics that runs entirely in your browser. Drop in `auth.log`, `sys
 | Package logs | `dpkg.log`, apt `history.log` (with command line and requesting user), `yum.log`, `dnf.rpm.log` |
 | passwd / shadow / group | Including `-` backups; hash *type* is reported, never the hash itself |
 | Shell history | bash (incl. `HISTTIMEFORMAT` stamps), zsh extended history, fish |
-| gzip / zlib | Decompressed natively (`DecompressionStream`), including rotated `*.N.gz` |
+| gzip / zlib / xz / zstd | Whole files decompressed in the page, including rotated `*.N.gz` |
+| Folders and archives | Drop a folder (or use *Choose a folder*), or a `.tar`, `.tar.gz`, `.tar.xz`, `.tar.zst` or `.zip`: every file inside is parsed. tar: ustar, GNU long names, pax; zip: stored/deflate, ZIP64. Archives nested in archives are opened (3 levels). Empty files, links and macOS metadata are skipped and counted; file times come from the archive, so year inference still works |
 | Anything else | Plain text, one record per line, leading ISO timestamp detected |
 
 Rotated copies (`auth.log.1`, `auth.log.2.gz`, `messages-20240301`, archived `system@….journal`, `passwd-`) are grouped in the file list under the live file's name. Expand the group to show or hide individual rotations; all of them are merged into one timeline.

@@ -30,7 +30,7 @@ export function pickParser(head: Uint8Array, fileName: string): ParserPlugin {
   return best;
 }
 
-/** Strip rotation/compression suffixes: "auth.log.2.gz" -> "auth.log". */
+/** Strip directories and rotation/compression suffixes: "var/log/auth.log.2.gz" -> "auth.log". */
 export function baseName(name: string): string {
-  return name.replace(/\.(gz|z|zz|deflate)$/i, '').replace(/[.-]\d+$/, '').replace(/[.-]\d{8}$/, '');
+  return name.slice(name.lastIndexOf('/') + 1).replace(/\.(gz|z|zz|deflate|xz|zst|bz2)$/i, '').replace(/[.-]\d+$/, '').replace(/[.-]\d{8}$/, '');
 }

@@ -7,10 +7,13 @@ import { TECHNIQUES, classifyCommand } from './commands';
  * Runs on every syslog record, because these lines also appear in /var/log/secure,
  * /var/log/messages and journal exports — not just auth.log.
  */
-type Rule = { app: RegExp; re: RegExp; set: (m: RegExpExecArray, f: LogRecord['fields']) => void };
+type Rule = { app: RegExp; re: RegExp; set: (m: RegExpExecArray, f: LogRecord['fields'], app: string) => void };
 
 const SSHD = /^sshd/;
-const ANY = /./;
+const ANY = /^/;
+const OLD_PAM = /^[\w.-]+\(pam_\w+\)$/;
+/** "sshd(pam_unix)" -> "sshd" */
+const pamService = (app: string) => app.replace(/\(.*$/, '');
 
 const rules: Rule[] = [
   { app: SSHD, re: /^Failed (\S+) for (invalid user )?(\S*) from (\S+) port (\d+)/, set: (m, f) => {
@@ -31,6 +34,39 @@ const rules: Rule[] = [
       Object.assign(f, { event: 'ssh_scan', src_ip: m[1] }) },
   { app: SSHD, re: /^Received disconnect from (\S+) port (\d+):.*\[preauth\]/, set: (m, f) =>
       Object.assign(f, { event: 'ssh_preauth_disconnect', src_ip: m[1], port: +m[2] }) },
+  // Pre-2006 Linux-PAM (RHEL 3/4, Fedora Core): the module is in the tag, "sshd(pam_unix)[pid]:",
+  // and messages carry no "pam_unix(service:type):" prefix.
+  { app: OLD_PAM, re: /^authentication failure;.*?\bruser=(\S*).*?\brhost=(\S*)(?:\s+user=(\S+))?/, set: (m, f, app) => {
+      Object.assign(f, { event: 'auth_failure', service: pamService(app) });
+      if (m[3]) f.user = m[3];
+      if (m[2]) f.src_ip = m[2];
+    } },
+  { app: /^su\(pam_unix\)$/, re: /^session opened for user (\S+?) by (\S*?)\(uid=(\d+)\)\s*$/, set: (m, f) =>
+      Object.assign(f, { event: 'su_session', target_user: m[1], user: m[2] || `uid=${m[3]}` }) },
+  { app: OLD_PAM, re: /^session (opened|closed) for user (\S+?)(?: by (\S*?)\(uid=(\d+)\))?\s*$/, set: (m, f, app) => {
+      Object.assign(f, { event: `session_${m[1]}`, service: pamService(app), user: m[2] });
+      if (m[3] || m[4]) f.by = m[3] || `uid=${m[4]}`;
+    } },
+  { app: ANY, re: /^(?:pam_unix\(([^:)]+):auth\): )?check pass; user unknown/, set: (m, f, app) =>
+      Object.assign(f, { event: 'auth_unknown_user', service: m[1] ?? pamService(app) }) },
+  { app: /^klogind/, re: /^Authentication failed from (\S+) \(([^)]*)\)/, set: (m, f) =>
+      Object.assign(f, { event: 'auth_failure', service: 'klogin', src_ip: m[1] }) },
+  { app: /^klogind/, re: /^Kerberos authentication failed/, set: (_m, f) =>
+      Object.assign(f, { event: 'auth_failure', service: 'klogin' }) },
+  { app: /ftpd/, re: /^connection from (\S+) \(([^)]*)\)/, set: (m, f) => {
+      Object.assign(f, { event: 'ftp_connection', src_ip: m[1] });
+      if (m[2]) f.remote_host = m[2];
+    } },
+  { app: /ftpd/, re: /^FTP LOGIN FAILED FROM (\S+?),? (\S+)/, set: (m, f) =>
+      Object.assign(f, { event: 'auth_failure', service: 'ftp', src_ip: m[1], user: m[2] }) },
+  { app: /ftpd/, re: /^ANONYMOUS FTP LOGIN FROM (\S+?),\s*(?:\S+ )?\(([^)]*)\)/, set: (m, f) =>
+      Object.assign(f, { event: 'ftp_anonymous_login', src_ip: m[1], user: m[2] || 'anonymous' }) },
+  { app: ANY, re: /\bROOT LOGIN\s+ON\s+'?([^'\s]+)'?(?:\s+FROM\s+'?([^'\s]+)'?)?/i, set: (m, f) => {
+      Object.assign(f, { event: 'root_login', user: 'root', tty: m[1] });
+      if (m[2]) f.src_ip = m[2];
+    } },
+  { app: /^r?syslogd$/, re: /^restart\b|^\[origin software="rsyslogd".*\] (?:start|restart)/, set: (_m, f) =>
+      Object.assign(f, { event: 'syslog_restart' }) },
   { app: ANY, re: /^pam_unix\((\S+?):auth\): authentication failure;.*?\bruser=(\S*).*?\brhost=(\S*)(?:\s+user=(\S+))?/, set: (m, f) => {
       Object.assign(f, { event: 'auth_failure', service: m[1] });
       if (m[4]) f.user = m[4];
@@ -65,7 +101,7 @@ export function enrichSecurity(rec: LogRecord): void {
     if (!r.app.test(app)) continue;
     const m = r.re.exec(rec.message);
     if (m) {
-      r.set(m, rec.fields);
+      r.set(m, rec.fields, app);
       if (typeof rec.fields.command === 'string') {
         const t = classifyCommand(rec.fields.command);
         if (t) rec.fields.technique = t.id;
@@ -85,7 +121,12 @@ export const EVENT_INFO: Record<string, { label: string; tone: 'bad' | 'good' | 
   ssh_preauth_disconnect: { label: 'SSH pre-auth disconnect', tone: 'warn' },
   ssh_scan: { label: 'SSH probe (no ident)', tone: 'warn' },
   ssh_accepted: { label: 'SSH login accepted', tone: 'good' },
-  auth_failure: { label: 'PAM auth failure', tone: 'bad' },
+  auth_failure: { label: 'auth failure', tone: 'bad' },
+  auth_unknown_user: { label: 'login as unknown user', tone: 'warn' },
+  root_login: { label: 'root console login', tone: 'warn' },
+  ftp_connection: { label: 'FTP connection', tone: 'info' },
+  ftp_anonymous_login: { label: 'anonymous FTP login', tone: 'warn' },
+  syslog_restart: { label: 'syslog restarted', tone: 'info' },
   sudo_command: { label: 'sudo command', tone: 'info' },
   sudo_failed: { label: 'sudo bad password', tone: 'bad' },
   sudo_denied: { label: 'sudo denied (not in sudoers)', tone: 'bad' },

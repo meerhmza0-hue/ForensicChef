@@ -7,7 +7,7 @@ import { bruteForce, sessions, fmtTime } from '../src/views/analysis';
 import { compileFilter } from '../src/views/filter';
 
 const fx = (n: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${n}`, import.meta.url)));
-// Fixed "file mtime" so year inference is deterministic.
+// Fixed "file mtime" (informational only; years are never inferred from it).
 const MTIME = Date.UTC(2024, 2, 5);
 
 async function parse(name: string) {
@@ -15,7 +15,8 @@ async function parse(name: string) {
   const fileName = baseName(name);
   const p = pickParser(data.subarray(0, 65536), fileName);
   const out: LogRecord[] = [];
-  p.parse(data, { fileName, lastModified: MTIME, fileId: 0 }, (b) => out.push(...b));
+  // Fixtures are from 2024; the year is supplied the way a user would set it (it is never guessed).
+  p.parse(data, { fileName, lastModified: MTIME, fileId: 0, year: 2024 }, (b) => out.push(...b));
   return { parser: p.id, records: out, chain };
 }
 
@@ -56,13 +57,18 @@ describe('syslog', () => {
     expect(r[5].message).toBe('Call trace:\n dump_stack+0x10/0x20\n panic+0x100/0x300');
     expect(r[6].fields.unparsed).toBe(1);
   });
-  it('infers the year from mtime and rolls back across new year', async () => {
+  it('never guesses a missing year, keeps Dec -> Jan order, and applies a user-set year', async () => {
     const { syslogParser } = await import('../src/parsers/syslog');
-    const out: LogRecord[] = [];
-    syslogParser.parse(new TextEncoder().encode('Dec 31 23:59:59 h a: x\nJan  1 00:00:01 h a: y\n'),
-      { fileName: 'syslog', lastModified: Date.UTC(2025, 0, 2), fileId: 0 }, (b) => out.push(...b));
-    expect(fmtTime(out[0].ts)).toBe('2024-12-31 23:59:59');
-    expect(fmtTime(out[1].ts)).toBe('2025-01-01 00:00:01');
+    const run = (year?: number) => {
+      const out: LogRecord[] = [];
+      syslogParser.parse(new TextEncoder().encode('Dec 31 23:59:59 h a: x\nJan  1 00:00:01 h a: y\n'),
+        { fileName: 'syslog', lastModified: Date.UTC(2025, 0, 2), fileId: 0, year }, (b) => out.push(...b));
+      return out;
+    };
+    const unknown = run();
+    expect(unknown.map((r) => fmtTime(r.ts))).toEqual(['????-12-31 23:59:59', '????+1-01-01 00:00:01']);
+    expect(unknown[0].ts!).toBeLessThan(unknown[1].ts!);
+    expect(run(2024).map((r) => fmtTime(r.ts))).toEqual(['2024-12-31 23:59:59', '2025-01-01 00:00:01']);
   });
 });
 

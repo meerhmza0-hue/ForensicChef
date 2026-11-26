@@ -5,7 +5,7 @@ Linux log forensics that runs entirely in your browser. Drop in `auth.log`, `sys
 ## Supported formats
 | Format | Notes |
 |---|---|
-| Syslog text: auth.log, secure, syslog, messages, kern.log | RFC 3164 (year inferred from file mtime), RFC 5424, rsyslog ISO-8601; multi-line continuations folded |
+| Syslog text: auth.log, secure, syslog, messages, kern.log | RFC 3164 (no year: see below), RFC 5424, rsyslog ISO-8601; multi-line continuations folded |
 | wtmp / btmp / utmp | Linux x86-64 / ARM64 `struct utmp` (384-byte records), IPv4 + IPv6 |
 | systemd journal | Binary `*.journal` / `*.journal~` (regular and compact layouts; zstd, lz4 and xz-compressed fields), `journalctl -o json` / `json-seq`, `journalctl -o export`. Objects are walked directly, so unclosed (dirty) journals and ones with damaged indexes still yield their entries. Audit events delivered via the journal go through the auditd parser |
 | lastlog | Sparse per-UID `struct lastlog` (292-byte records); last login per UID, survives wtmp wiping |
@@ -15,10 +15,12 @@ Linux log forensics that runs entirely in your browser. Drop in `auth.log`, `sys
 | passwd / shadow / group | Including `-` backups; hash *type* is reported, never the hash itself |
 | Shell history | bash (incl. `HISTTIMEFORMAT` stamps), zsh extended history, fish |
 | gzip / zlib / xz / zstd | Whole files decompressed in the page, including rotated `*.N.gz` |
-| Folders and archives | Drop a folder (or use *Choose a folder*), or a `.tar`, `.tar.gz`, `.tar.xz`, `.tar.zst` or `.zip`: every file inside is parsed. tar: ustar, GNU long names, pax; zip: stored/deflate, ZIP64. Archives nested in archives are opened (3 levels). Empty files, links and macOS metadata are skipped and counted; file times come from the archive, so year inference still works |
+| Folders and archives | Drop a folder (or use *Choose a folder*), or a `.tar`, `.tar.gz`, `.tar.xz`, `.tar.zst` or `.zip`: every file inside is parsed. tar: ustar, GNU long names, pax; zip: stored/deflate, ZIP64. Archives nested in archives are opened (3 levels). Empty files, links and macOS metadata are skipped and counted |
 | Anything else | Plain text, one record per line, leading ISO timestamp detected |
 
 Rotated copies (`auth.log.1`, `auth.log.2.gz`, `messages-20240301`, archived `system@….journal`, `passwd-`) are grouped in the file list under the live file's name. Expand the group to show or hide individual rotations; all of them are merged into one timeline.
+
+**Missing years are never guessed.** Classic syslog (`Jan  4 15:16:01`) and `yum.log` stamps carry no year. Those times are shown as `????-01-04 15:16:01`, exported as ISO 8601 `--01-04T15:16:01Z`, and filtered with `after:????-01-04`. A Dec → Jan jump inside a file is kept in order (`????+1-01-01`). Each such file gets a *No year in log* box in the file list where you can set the real year if you know it.
 
 Formats are detected by content, so renamed evidence files (`evidence-17.txt`) still route to the right parser.
 

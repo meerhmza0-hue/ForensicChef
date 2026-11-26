@@ -1,4 +1,7 @@
 import type { LogRecord } from '../core/types';
+import { exportTime, fmtTime } from '../core/time';
+
+export { fmtTime };
 
 const FAIL_EVENTS = new Set(['ssh_failed', 'ssh_invalid_user', 'ssh_max_attempts', 'auth_failure', 'failed_login']);
 
@@ -27,8 +30,12 @@ export function bruteForce(records: LogRecord[]): Attacker[] {
       // sshd logs both "Invalid user" and "Failed password" for one attempt; count only one.
       if (ev === 'ssh_invalid_user') continue;
       a.failures++;
-      a.last = ts;
-      a.times.push(ts);
+      // Undated records (bad timestamps) still count, but don't set first/last seen or the rate.
+      if (r.ts !== undefined) {
+        if (!a.first) a.first = ts;
+        a.last = ts;
+        a.times.push(ts);
+      }
       const u = String(r.fields.user ?? '');
       if (u) a.users.set(u, (a.users.get(u) ?? 0) + 1);
     } else if (ev === 'ssh_accepted' || ev === 'login' || ev === 'audit_login') {
@@ -139,10 +146,6 @@ export function stats(records: LogRecord[]): Stats {
   };
 }
 
-export function fmtTime(ts?: number): string {
-  if (ts === undefined) return '';
-  return new Date(ts).toISOString().replace('T', ' ').slice(0, 19);
-}
 
 export function fmtDuration(ms: number): string {
   const m = Math.floor(ms / 60000);
@@ -160,10 +163,10 @@ export function toCSV(records: LogRecord[]): string {
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const head = ['time', 'host', 'app', 'pid', 'level', 'message', ...fk];
-  const rows = records.map((r) => [r.ts === undefined ? '' : new Date(r.ts).toISOString(), r.host, r.app, r.pid, r.level, r.message, ...fk.map((k) => r.fields[k])].map(esc).join(','));
+  const rows = records.map((r) => [exportTime(r.ts) ?? '', r.host, r.app, r.pid, r.level, r.message, ...fk.map((k) => r.fields[k])].map(esc).join(','));
   return [head.join(','), ...rows].join('\n');
 }
 
 export function toNDJSON(records: LogRecord[]): string {
-  return records.map((r) => JSON.stringify({ time: r.ts === undefined ? null : new Date(r.ts).toISOString(), host: r.host, app: r.app, pid: r.pid, level: r.level, message: r.message, ...r.fields })).join('\n');
+  return records.map((r) => JSON.stringify({ time: exportTime(r.ts), host: r.host, app: r.app, pid: r.pid, level: r.level, message: r.message, ...r.fields })).join('\n');
 }

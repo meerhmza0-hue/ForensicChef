@@ -1,4 +1,5 @@
 import type { LogRecord } from '../core/types';
+import { parseTimeTerm, timeTerm } from '../core/time';
 
 /**
  * Query language (space-separated terms, all must match):
@@ -39,15 +40,10 @@ function tokenize(q: string): string[] {
 }
 
 function parseTime(s: string): number | undefined {
-  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2})(?::(\d{2})(?::(\d{2}))?)?)?$/.exec(s.replace(/^"|"$/g, ''));
-  if (!m) return undefined;
-  return Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0));
+  return parseTimeTerm(s.replace(/^"|"$/g, ''));
 }
 
-/** Format a timestamp for an after:/before: term (second precision, UTC). */
-export function timeTerm(ts: number): string {
-  return new Date(ts).toISOString().slice(0, 19);
-}
+export { timeTerm };
 
 export interface CompiledFilter { pred: Pred; error?: string; empty: boolean }
 

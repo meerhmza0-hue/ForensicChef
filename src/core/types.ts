@@ -21,8 +21,10 @@ export interface LogRecord {
 
 export interface ParseContext {
   fileName: string;
-  /** File.lastModified, used to infer the year for year-less syslog stamps. */
+  /** File.lastModified. Informational only: it is never used to guess a missing year. */
   lastModified: number;
+  /** Year for formats whose stamps have none (classic syslog, yum.log), set by the user. */
+  year?: number;
   fileId: number;
 }
 
@@ -47,11 +49,15 @@ export interface FileInfo {
   records: number;
   errors: number;
   ms: number;
+  /** Records whose source stamps carry no year (shown as ????-MM-DD). */
+  yearless: number;
+  /** Year the user set for this file, if any. */
+  year?: number;
 }
 
 /* ---- worker protocol ---- */
 /** `depth` counts archive nesting (a zip inside a tar …) so a self-containing archive cannot loop. */
-export type ToWorker = { type: 'parse'; file: File; fileId: number; parser?: string; depth?: number };
+export type ToWorker = { type: 'parse'; file: File; fileId: number; parser?: string; depth?: number; year?: number };
 
 export type FromWorker =
   | { type: 'batch'; fileId: number; records: LogRecord[] }

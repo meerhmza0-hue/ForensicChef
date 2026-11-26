@@ -2,6 +2,7 @@
 import type { FromWorker, LogRecord, ToWorker } from './types';
 import { unwrap } from './decompress';
 import { readArchive } from './archive';
+import { isYearless } from './time';
 
 const MAX_DEPTH = 3;
 import { PARSERS, baseName, pickParser } from '../parsers';
@@ -28,15 +29,19 @@ self.onmessage = async (ev: MessageEvent<ToWorker>) => {
     const parser = (msg.parser && PARSERS.find((p) => p.id === msg.parser)) || pickParser(data.subarray(0, 65536), name);
     let records = 0;
     let errors = 0;
-    parser.parse(data, { fileName: name, lastModified: file.lastModified, fileId }, (batch: LogRecord[]) => {
+    let yearless = 0;
+    parser.parse(data, { fileName: name, lastModified: file.lastModified, fileId, year: msg.year }, (batch: LogRecord[]) => {
       records += batch.length;
-      for (const r of batch) if (r.fields.unparsed) errors++;
+      for (const r of batch) {
+        if (r.fields.unparsed) errors++;
+        if (isYearless(r.ts)) yearless++;
+      }
       post({ type: 'batch', fileId, records: batch });
     });
     post({
       type: 'done',
       info: { id: fileId, name: file.name, size: file.size, parser: parser.id, compressed: chain.join('+') || null,
-        records, errors, ms: Math.round(performance.now() - t0) },
+        records, errors, yearless, year: msg.year, ms: Math.round(performance.now() - t0) },
     });
   } catch (e) {
     post({ type: 'error', fileId, name: file.name, message: e instanceof Error ? e.message : String(e) });

@@ -1,6 +1,7 @@
 import type { LogRecord, ParserPlugin } from '../core/types';
 import { headText, lines, textRatio } from '../core/text';
 import { enrichSecurity } from './security';
+import { YearlessClock } from '../core/time';
 
 const MONTHS: Record<string, number> = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
 const SEVERITY = ['emerg', 'alert', 'crit', 'err', 'warning', 'notice', 'info', 'debug'];
@@ -34,7 +35,27 @@ function applyPri(rec: LogRecord, pri: string | undefined) {
   rec.fields.facility = FACILITY[p >> 3] ?? String(p >> 3);
 }
 
+// Old sysklogd forms the generic tag pattern misses:
+//   "syslogd 1.4.1: restart."              program + version instead of [pid]
+//   " -- root[2421]: ROOT LOGIN ON tty2"   util-linux login, ident "-- <user>"
+const RE_TAG_VERSION = /^((?:r?syslogd|klogd)) (\d[\w.-]*): ?(.*)$/;
+const RE_TAG_LOGIN = /^\s*-- (\S+?)\[(\d+)\]: ?(.*)$/;
+
 function applyTag(rec: LogRecord, rest: string) {
+  let v: RegExpExecArray | null;
+  if ((v = RE_TAG_VERSION.exec(rest))) {
+    rec.app = v[1];
+    rec.fields.version = v[2];
+    rec.message = v[3];
+    return;
+  }
+  if ((v = RE_TAG_LOGIN.exec(rest))) {
+    rec.app = 'login';
+    rec.pid = +v[2];
+    rec.fields.user = v[1];
+    rec.message = v[3];
+    return;
+  }
   const m = RE_TAG.exec(rest);
   if (m) {
     rec.app = m[1];
@@ -45,24 +66,7 @@ function applyTag(rec: LogRecord, rest: string) {
   }
 }
 
-/** Infers the year for year-less RFC 3164 stamps from the file's modification time. */
-export class YearInference {
-  private year: number;
-  private limit: number;
-  constructor(lastModified: number) {
-    const d = new Date(lastModified || Date.now());
-    this.year = d.getUTCFullYear();
-    this.limit = d.getTime() + 2 * 86400_000;
-  }
-  stamp(mon: number, day: number, h: number, mi: number, s: number): number {
-    let t = Date.UTC(this.year, mon, day, h, mi, s);
-    // A stamp "after" the file was last written must belong to the previous year.
-    if (t > this.limit) t = Date.UTC(this.year - 1, mon, day, h, mi, s);
-    return t;
-  }
-}
-
-export function parseSyslogLine(line: string, rec: LogRecord, years: YearInference): boolean {
+export function parseSyslogLine(line: string, rec: LogRecord, years: YearlessClock): boolean {
   let m: RegExpExecArray | null;
   if ((m = RE_5424.exec(line))) {
     applyPri(rec, m[1]);
@@ -84,7 +88,13 @@ export function parseSyslogLine(line: string, rec: LogRecord, years: YearInferen
   }
   if ((m = RE_3164.exec(line)) && m[2] in MONTHS) {
     applyPri(rec, m[1]);
-    rec.ts = years.stamp(MONTHS[m[2]], +m[3], +m[4], +m[5], +m[6]);
+    const day = +m[3];
+    // "Jan 00" or "Feb 31" would silently roll into a neighbouring month; keep the line but flag the stamp.
+    if (day >= 1 && day <= new Date(Date.UTC(2000, MONTHS[m[2]] + 1, 0)).getUTCDate() && +m[4] < 24 && +m[5] < 60 && +m[6] < 61) {
+      rec.ts = years.stamp(MONTHS[m[2]], day, +m[4], +m[5], +m[6]);
+    } else {
+      rec.fields.bad_timestamp = `${m[2]} ${m[3]} ${m[4]}:${m[5]}:${m[6]}`;
+    }
     rec.host = m[7];
     applyTag(rec, m[8]);
     return true;
@@ -99,7 +109,7 @@ export const syslogParser: ParserPlugin = {
     if (textRatio(head) < 0.9) return 0;
     const sample = headText(head).slice(0, 200);
     if (!sample.length) return 0;
-    const dummy = new YearInference(Date.now());
+    const dummy = new YearlessClock();
     let hits = 0;
     for (const l of sample) {
       const r: LogRecord = { i: 0, file: 0, message: '', raw: l, fields: {} };
@@ -110,7 +120,8 @@ export const syslogParser: ParserPlugin = {
     return score;
   },
   parse(data, ctx, emit) {
-    const years = new YearInference(ctx.lastModified);
+    // RFC 3164 stamps carry no year; it is never guessed (see core/time.ts).
+    const years = new YearlessClock(ctx.year);
     let batch: LogRecord[] = [];
     let i = 0;
     let prev: LogRecord | undefined;

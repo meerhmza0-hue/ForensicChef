@@ -18,6 +18,8 @@ class Store {
   private worker: Worker | null = null;
   private nextId = 1;
   private buffers = new Map<number, LogRecord[]>();
+  /** Original File per id, kept so a file can be re-parsed (e.g. after the user sets its year). */
+  private sources = new Map<number, File>();
 
   private getWorker(): Worker {
     if (this.worker) return this.worker;
@@ -54,6 +56,7 @@ class Store {
     for (const file of Array.from(list)) {
       const id = this.nextId++;
       this.pending.push({ id, name: file.name });
+      this.sources.set(id, file);
       this.getWorker().postMessage({ type: 'parse', file, fileId: id, parser, depth });
     }
   }
@@ -63,7 +66,22 @@ class Store {
     this.addFiles([file], parser);
   }
 
+  /**
+   * Re-parse one file with a year the user supplied for its year-less stamps
+   * (undefined clears it). Keeps the file's id, so visibility and grouping stay.
+   */
+  setYear(id: number, year: number | undefined) {
+    const file = this.sources.get(id);
+    const info = this.files.find((f) => f.id === id);
+    if (!file || !info) return;
+    this.records = this.records.filter((r) => r.file !== id);
+    this.files = this.files.filter((f) => f.id !== id);
+    this.pending.push({ id, name: file.name });
+    this.getWorker().postMessage({ type: 'parse', file, fileId: id, parser: info.parser, year });
+  }
+
   removeFile(id: number) {
+    this.sources.delete(id);
     this.records = this.records.filter((r) => r.file !== id);
     this.files = this.files.filter((f) => f.id !== id);
     this.hiddenFiles = this.hiddenFiles.filter((x) => x !== id);
@@ -74,6 +92,7 @@ class Store {
     this.files = [];
     this.errors = [];
     this.notes = [];
+    this.sources.clear();
     this.pending = [];
     this.hiddenFiles = [];
     this.worker?.terminate();
@@ -82,6 +101,7 @@ class Store {
 
   removeFiles(ids: number[]) {
     const drop = new Set(ids);
+    for (const id of ids) this.sources.delete(id);
     this.records = this.records.filter((r) => !drop.has(r.file));
     this.files = this.files.filter((f) => !drop.has(f.id));
     this.hiddenFiles = this.hiddenFiles.filter((x) => !drop.has(x));

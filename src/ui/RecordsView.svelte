@@ -2,6 +2,7 @@
   import type { LogRecord } from '../core/types';
   import { compileFilter } from '../views/filter';
   import { fmtTime, toCSV, toNDJSON } from '../views/analysis';
+  import { exportTime } from '../core/time';
   import { download, store } from './store.svelte';
   import VirtualList from './VirtualList.svelte';
   import EventBadge from './EventBadge.svelte';
@@ -82,7 +83,7 @@
     </div>
     <pre class="mono raw">{s.raw}</pre>
     <div class="fields">
-      {#each [['time', s.ts !== undefined ? new Date(s.ts).toISOString() : undefined], ['host', s.host], ['app', s.app], ['pid', s.pid], ['level', s.level], ...Object.entries(s.fields)] as [k, v]}
+      {#each [['time', exportTime(s.ts) ?? undefined], ['host', s.host], ['app', s.app], ['pid', s.pid], ['level', s.level], ...Object.entries(s.fields)] as [k, v]}
         {#if v !== undefined && v !== '' && k !== 'time'}
           <button class="chip" title="Add {k}:{v} to filter (shift-click to exclude)" onclick={(e) => addTerm(`${e.shiftKey ? '-' : ''}${k}:=${quote(v)}`)}>
             <span class="muted">{k}</span> <span class="mono">{v}</span>

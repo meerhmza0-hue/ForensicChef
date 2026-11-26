@@ -51,6 +51,10 @@
   const groups = $derived(groupRotated(store.files));
   let expanded = $state<string[]>([]);
   const sum = (fs: FileInfo[], k: 'records' | 'size' | 'errors') => fs.reduce((n, f) => n + f[k], 0);
+  function setYear(id: number, v: string) {
+    const y = Math.trunc(+v);
+    if (v.trim() && y >= 1970 && y <= 2100) store.setYear(id, y);
+  }
   function indeterminate(node: HTMLInputElement, on: boolean) {
     node.indeterminate = on;
     return { update: (v: boolean) => { node.indeterminate = v; } };
@@ -69,6 +73,18 @@
       {parserName(f.parser)}{f.compressed ? ` · ${f.compressed}` : ''} · {f.records.toLocaleString()} rec · {kb(f.size)} · {f.ms} ms
       {#if f.errors}<span class="warn"> · {f.errors} unparsed</span>{/if}
     </div>
+    {#if f.yearless || f.year}
+      <form class="year" onsubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get('y'); setYear(f.id, String(v ?? '')); }}>
+        {#if f.year}
+          <span>Year set to <strong>{f.year}</strong></span>
+          <button type="button" class="link" onclick={() => store.setYear(f.id, undefined)}>clear</button>
+        {:else}
+          <span class="warn" title="These log lines carry no year. ForensicChef does not guess it: times show as ????-MM-DD until you set the year.">No year in log</span>
+          <input name="y" type="number" min="1970" max="2100" placeholder="year" aria-label="Year for {f.name}" />
+          <button class="link">set</button>
+        {/if}
+      </form>
+    {/if}
   </li>
 {/snippet}
 
@@ -207,6 +223,8 @@
   .members { margin: 8px 0 2px 22px; padding-left: 8px; border-left: 1px solid var(--border); }  .meta { font-size: 11px; padding-left: 22px; }
   .dir { font-size: 11px; padding-left: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .note { font-size: 11px; }
+  .year { display: flex; align-items: center; gap: 6px; font-size: 11px; padding: 3px 0 0 22px; }
+  .year input { width: 64px; font-size: 11px; padding: 1px 4px; }
   .pick-folder { display: block; margin: 8px auto 0; }
   .warn { color: var(--warn); }
   .err { color: var(--bad); font-size: 12px; }

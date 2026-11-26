@@ -1,6 +1,7 @@
 import type { LogRecord, ParserPlugin } from '../core/types';
 import { headText, lines, textRatio } from '../core/text';
-import { YearInference, parseIso } from './syslog';
+import { parseIso } from './syslog';
+import { YearlessClock } from '../core/time';
 
 /**
  * Package manager logs — what was installed, upgraded or removed, when, and (apt) by whom:
@@ -68,7 +69,7 @@ export const packagesParser: ParserPlugin = {
   },
   parse(data, ctx, emit) {
     const [fl] = sniff(headText(data).slice(0, 200));
-    const years = new YearInference(ctx.lastModified);
+    const years = new YearlessClock(ctx.year); // yum.log has no year; never guessed
     let batch: LogRecord[] = [];
     let i = 0;
     const push = (r: LogRecord) => { batch.push(r); if (batch.length >= 5000) { emit(batch); batch = []; } };

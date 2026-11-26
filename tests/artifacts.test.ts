@@ -14,7 +14,7 @@ async function parse(name: string, as = name) {
   const fileName = baseName(as);
   const p = pickParser(data.subarray(0, 65536), fileName);
   const out: LogRecord[] = [];
-  p.parse(data, { fileName, lastModified: MTIME, fileId: 0 }, (b) => out.push(...b));
+  p.parse(data, { fileName, lastModified: MTIME, fileId: 0, year: 2024 }, (b) => out.push(...b));
   return { parser: p.id, records: out };
 }
 const ev = (rs: LogRecord[]) => rs.map((r) => r.fields.event);
@@ -120,7 +120,7 @@ describe('package logs', () => {
     expect(r[2].fields.automatic).toBe(1);
     expect(r[3].fields).toMatchObject({ old_version: '1:8.9p1-3', new_version: '1:8.9p1-3ubuntu0.6' });
   });
-  it('yum and dnf: year inference and one record per upgrade', async () => {
+  it('yum and dnf: user-set year and one record per upgrade', async () => {
     const y = (await parse('yum.log')).records;
     expect(ev(y)).toEqual(['pkg_install', 'pkg_upgrade', 'pkg_remove']);
     expect(fmtTime(y[0].ts)).toBe('2024-03-01 10:05:01');

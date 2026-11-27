@@ -3953,6 +3953,14 @@ var registryPlugin = {
   id: "registry",
   name: "Windows Registry",
   description: "Registry hives (SAM, SYSTEM, SOFTWARE, NTUSER.DAT and others) with transaction logs.",
+  route: "registry",
+  card: {
+    title: "Registry",
+    summary: "Browse SAM, SYSTEM, SOFTWARE and NTUSER hives with transaction logs applied in memory, deleted entries and quick-check bookmarks.",
+    icon: ["M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "M17 14v6", "M14 17h6"],
+    tone: "blue",
+    accepts: ["SAM", "SYSTEM", "SOFTWARE", "NTUSER.DAT", ".LOG1 / .LOG2"]
+  },
   async claim(files2) {
     const hives2 = [];
     const logs = [];

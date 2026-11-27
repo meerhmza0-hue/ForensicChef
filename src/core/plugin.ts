@@ -147,10 +147,31 @@ export interface PluginContext {
   newId(prefix: string): string;
 }
 
+/**
+ * How a parser appears on the home page grid. The colour is a tone name
+ * (see .tone-* in styles.css) so each theme can pick readable shades.
+ */
+export interface ToolCard {
+  /** Short title on the card, e.g. "Registry". */
+  title: string;
+  /** One-line summary under the title. */
+  summary: string;
+  /** SVG path data (24x24 viewBox, stroked). */
+  icon: string[];
+  tone: ToolTone;
+  /** File names or patterns the tool accepts, shown as chips. */
+  accepts: string[];
+}
+
+export type ToolTone = 'blue' | 'amber' | 'teal' | 'purple' | 'red' | 'green' | 'gray' | 'orange';
+
 export interface ArtifactPlugin {
   id: string;
   name: string;
   description: string;
+  /** URL route of the tool page: #/<route>. */
+  route: string;
+  card: ToolCard;
   /**
    * Look at the batch and claim the files this plugin can open. Claimed
    * files are removed from the batch before the next plugin looks.

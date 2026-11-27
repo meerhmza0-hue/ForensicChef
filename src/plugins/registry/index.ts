@@ -20,6 +20,13 @@ import { SOFTWARE_BOOKMARKS } from './bookmarks/software';
 import { SAM_BOOKMARKS } from './bookmarks/sam';
 
 const LOG_RE = /^(.*)\.(log|log1|log2)$/i;
+const SAV_RE = /^(.*)\.sav$/i;
+
+const VIEW_LABELS: Record<string, string> = {
+  applied: 'Current, logs applied',
+  raw: 'Current, raw file',
+  sav: 'Setup backup (.SAV)',
+};
 
 const BOOKMARKS_BY_KIND: Partial<Record<HiveKind, BookmarkDef[]>> = {
   NTUSER: NTUSER_BOOKMARKS,
@@ -67,7 +74,7 @@ function keyTable(k: RegKey, title?: string): ResultTable {
   if (k.deleted) notes.push('This key was recovered from unallocated space. Its values may be partly overwritten.');
   const cls = k.className;
   const sub = [
-    k.path ? k.path : '(root)',
+    k.path ? k.path : `(root) · stored root key name "${k.name}"`,
     `last write ${filetimeToString(k.lastWritten) || '(none)'} UTC`,
     `${k.subkeyCount} subkeys`,
     `${k.valueCount} values`,
@@ -78,7 +85,7 @@ function keyTable(k: RegKey, title?: string): ResultTable {
 }
 
 interface HiveView {
-  id: 'applied' | 'raw';
+  id: 'applied' | 'raw' | 'sav';
   label: string;
   hive: Hive;
   deleted?: DeletedScan;
@@ -97,24 +104,42 @@ class RegistryArtifact implements OpenedArtifact {
   views?: { id: string; label: string }[];
   private nodeCache = new Map<string, TreeNode>();
 
-  constructor(id: string, file: EvidenceFile, sources: SourceRecord[], raw: Hive, kind: HiveKind, recovery?: RecoveryResult, applied?: Hive) {
+  /** true when only a .SAV backup was loaded, with no current hive. */
+  savOnly: boolean;
+
+  constructor(
+    id: string, file: EvidenceFile, sources: SourceRecord[], kind: HiveKind,
+    hives: { raw?: Hive; applied?: Hive; sav?: Hive }, recovery?: RecoveryResult,
+  ) {
     this.id = id;
-    this.title = file.name;
+    this.savOnly = !hives.raw;
+    this.title = this.savOnly ? `${file.name} (setup backup)` : file.name;
     this.subtitle = file.path;
     this.sources = sources;
     this.kind = kind;
     this.recovery = recovery;
-    this.viewsById.set('raw', { id: 'raw', label: 'Raw file', hive: raw });
-    if (applied) {
-      this.viewsById.set('applied', { id: 'applied', label: 'Logs applied', hive: applied });
-      this.views = [
-        { id: 'applied', label: 'Logs applied' },
-        { id: 'raw', label: 'Raw file' },
-      ];
-      this.activeView = 'applied';
-    } else {
-      this.activeView = 'raw';
+    for (const vid of ['applied', 'raw', 'sav'] as const) {
+      const hv = hives[vid];
+      if (hv) this.viewsById.set(vid, { id: vid, label: VIEW_LABELS[vid], hive: hv });
     }
+    const ids = [...this.viewsById.keys()];
+    if (ids.length > 1) this.views = ids.map((v) => ({ id: v, label: VIEW_LABELS[v] }));
+    this.activeView = ids[0];
+  }
+
+  /** Base block of the current hive (or of the .SAV when that is all we have). */
+  private get mainBase() {
+    return (this.viewsById.get('raw') || this.viewsById.get('sav')!).hive.base;
+  }
+
+  /** Name shown for the root key, e.g. "SOFTWARE" (Windows stores e.g. "CMI-CreateHive{GUID}"). */
+  get hiveLabel(): string {
+    return this.subtitleName.replace(SAV_RE, '$1');
+  }
+
+  private get subtitleName(): string {
+    const parts = this.subtitle.split(/[\\/]/);
+    return parts[parts.length - 1];
   }
 
   get category(): string {
@@ -152,12 +177,12 @@ class RegistryArtifact implements OpenedArtifact {
     if (cached) return cached;
     const node: TreeNode = {
       id,
-      label: k.isRoot ? `${k.name} (root)` : k.name,
+      label: k.isRoot ? `${this.hiveLabel} (root)` : k.name,
       hint: filetimeToString(k.lastWritten),
       tone: k.deleted ? 'deleted' : undefined,
       hasChildren: !k.deleted && k.subkeyCount > 0,
       children: () => (k.deleted ? [] : k.subkeys().map((s) => this.keyNode(s))),
-      table: () => keyTable(k, k.deleted ? k.path : undefined),
+      table: () => keyTable(k, k.isRoot ? `${this.hiveLabel} (root)` : k.deleted ? k.path : undefined),
     };
     this.nodeCache.set(id, node);
     return node;
@@ -272,9 +297,15 @@ class RegistryArtifact implements OpenedArtifact {
   }
 
   status(): StatusItem[] {
-    const raw = this.viewsById.get('raw')!.hive.base;
+    const raw = this.mainBase;
     const items: StatusItem[] = [{ label: `${this.kind === 'OTHER' ? 'Registry hive' : this.kind} · regf v${raw.major}.${raw.minor}` }];
-    if (raw.dirty) {
+    if (this.activeView === 'sav') {
+      const sb = this.viewsById.get('sav')!.hive.base;
+      items.push({
+        label: `Showing setup backup (.SAV), last written ${filetimeToString(sb.lastWritten).slice(0, 19)} UTC: an older copy, not the current state`,
+        tone: 'warn',
+      });
+    } else if (raw.dirty) {
       if (this.recovery?.applied) {
         items.push({
           label: this.activeView === 'applied'
@@ -296,9 +327,9 @@ class RegistryArtifact implements OpenedArtifact {
 
   /** Extra facts for the hive summary. */
   info(): [string, string][] {
-    const b = this.viewsById.get('raw')!.hive.base;
+    const b = this.mainBase;
     const out: [string, string][] = [
-      ['Hive type', this.kind],
+      ['Hive type', this.kind + (this.savOnly ? ' (setup backup only)' : '')],
       ['Embedded file name', b.fileName],
       ['Last written (UTC)', filetimeToString(b.lastWritten)],
       ['Sequence numbers', `${b.primarySeq} / ${b.secondarySeq}${b.dirty ? ' (dirty)' : ''}`],
@@ -306,6 +337,10 @@ class RegistryArtifact implements OpenedArtifact {
       ['Hive bins size', `${b.hbinsSize} bytes`],
       ['Base block checksum', b.checksumOk ? 'valid' : `INVALID (stored ${hex32(b.checksumStored)}, computed ${hex32(b.checksumCalc)})`],
     ];
+    const sav = this.viewsById.get('sav');
+    if (sav && !this.savOnly) {
+      out.push(['Setup backup (.SAV)', `Last written ${filetimeToString(sav.hive.base.lastWritten)} UTC. A copy Windows made during setup or an upgrade; shown separately, never merged.`]);
+    }
     if (this.recovery) for (const m of this.recovery.messages) out.push(['Transaction logs', m]);
     if (this.recovery) for (const r of this.recovery.reports) out.push([r.name, `${r.format} format · ${r.note}`]);
     return out;
@@ -331,22 +366,47 @@ export const registryPlugin: ArtifactPlugin = {
         else logs.push(f);
       }
     }
-    return hives.map((h) => {
+    // Group by folder + hive name: SOFTWARE, SOFTWARE.SAV and SOFTWARE.LOG1/2 form one entry.
+    const groupKey = (f: EvidenceFile, base: string) => `${dirOf(f.path)}|${base.toLowerCase()}`;
+    const groups = new Map<string, { main?: EvidenceFile; sav?: EvidenceFile }>();
+    for (const h of hives) {
+      const sav = SAV_RE.exec(h.name);
+      const key = groupKey(h, sav ? sav[1] : h.name);
+      const g = groups.get(key) || {};
+      if (sav) g.sav = h;
+      else g.main = h;
+      groups.set(key, g);
+    }
+    const claims: Claim[] = [];
+    for (const g of groups.values()) {
+      const primary = (g.main || g.sav)!;
       const related = logs.filter((l) => {
         const m = LOG_RE.exec(l.name);
-        return !!m && m[1].toLowerCase() === h.name.toLowerCase() && dirOf(l.path) === dirOf(h.path);
+        return !!m && m[1].toLowerCase() === primary.name.toLowerCase() && dirOf(l.path) === dirOf(primary.path);
       });
-      return { pluginId: 'registry', primary: h, related, kind: 'Registry hive' };
-    });
+      if (g.main && g.sav) related.push(g.sav);
+      claims.push({ pluginId: 'registry', primary, related, kind: 'Registry hive' });
+    }
+    return claims;
   },
 
   async open(claim: Claim, ctx: PluginContext): Promise<OpenedArtifact> {
     const bytes = await claim.primary.read();
-    const sources: SourceRecord[] = [{ file: claim.primary, role: 'Hive', sha256AtLoad: await ctx.hash(bytes) }];
-    const raw = new Hive(bytes);
+    const primaryIsSav = SAV_RE.test(claim.primary.name);
+    const sources: SourceRecord[] = [
+      { file: claim.primary, role: primaryIsSav ? 'Setup backup (.SAV)' : 'Hive', sha256AtLoad: await ctx.hash(bytes) },
+    ];
+    const first = new Hive(bytes);
+    let sav: Hive | undefined = primaryIsSav ? first : undefined;
+    const raw = primaryIsSav ? undefined : first;
     const logInputs = [];
     for (const l of claim.related) {
       const lb = await l.read();
+      if (SAV_RE.test(l.name)) {
+        sources.push({ file: l, role: 'Setup backup (.SAV)', sha256AtLoad: await ctx.hash(lb) });
+        sav = new Hive(lb);
+        continue;
+      }
       sources.push({ file: l, role: 'Transaction log', sha256AtLoad: await ctx.hash(lb) });
       logInputs.push({ name: l.name, bytes: lb });
     }
@@ -356,8 +416,8 @@ export const registryPlugin: ArtifactPlugin = {
       recovery = applyTransactionLogs(bytes, logInputs);
       if (recovery.applied && recovery.bytes) applied = new Hive(recovery.bytes);
     }
-    const kind = detectHiveKind(claim.primary.name, raw);
-    return new RegistryArtifact(ctx.newId('hive'), claim.primary, sources, raw, kind, recovery, applied);
+    const kind = detectHiveKind(claim.primary.name.replace(SAV_RE, '$1'), first);
+    return new RegistryArtifact(ctx.newId('hive'), claim.primary, sources, kind, { applied, raw, sav }, recovery);
   },
 };
 

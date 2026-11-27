@@ -35,13 +35,6 @@ export const UPCOMING: ToolCard[] = [
     accepts: ['*.lnk', '*.automaticDestinations-ms'],
   },
   {
-    title: 'SRUM',
-    summary: 'App and network usage per user from SRUDB.dat.',
-    icon: ['M4 20V10', 'M10 20V4', 'M16 20v-7', 'M22 20H2'],
-    tone: 'green',
-    accepts: ['SRUDB.dat'],
-  },
-  {
     title: '$MFT',
     summary: 'File records, timestamps and deleted entries from the NTFS master file table.',
     icon: ['M14 3H6v18h12V7z', 'M14 3v4h4', 'M9 13h6', 'M9 17h6'],

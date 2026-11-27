@@ -1,0 +1,599 @@
+import type { ArtifactPlugin, EvidenceFile, GotoRef, OpenedArtifact, ResultTable, Row, TreeNode } from '../core/plugin';
+import { fromFile, loadEvidence } from '../core/loader';
+import { clear, h, icon } from './dom';
+import { hexDump } from './hexdump';
+import { download, safeFileName, tableToCsv, tableToJson } from './export';
+
+const MAX_ROWS = 5000;
+
+type ViewKind = 'overview' | 'node' | 'bookmark' | 'search' | 'welcome';
+
+interface TreeEntry {
+  li: HTMLLIElement;
+  row: HTMLDivElement;
+  toggle?: HTMLButtonElement;
+  kids?: HTMLUListElement;
+  node: TreeNode;
+  expanded: boolean;
+  depth: number;
+}
+
+export class App {
+  private plugins: ArtifactPlugin[];
+  private artifacts: OpenedArtifact[] = [];
+  private treeEls = new Map<string, Map<string, TreeEntry>>();
+  private current: { kind: ViewKind; art?: OpenedArtifact; table?: ResultTable; key?: string } = { kind: 'welcome' };
+  private selectedRowKey?: string;
+  private sort: { key: string; dir: 1 | -1 } | null = null;
+  private filter = '';
+
+  // elements
+  private root: HTMLElement;
+  private side!: HTMLElement;
+  private evidenceList!: HTMLElement;
+  private bookmarkList!: HTMLElement;
+  private content!: HTMLElement;
+  private statusBar!: HTMLElement;
+  private overlay!: HTMLElement;
+  private fileInput!: HTMLInputElement;
+  private folderInput!: HTMLInputElement;
+  private busy!: HTMLElement;
+  private exportBtns!: HTMLElement;
+
+  constructor(root: HTMLElement, plugins: ArtifactPlugin[]) {
+    this.root = root;
+    this.plugins = plugins;
+    this.build();
+    this.renderContent();
+    this.renderStatus();
+  }
+
+  // ---------- layout ----------
+
+  private build() {
+    this.fileInput = h('input', { type: 'file', multiple: true, class: 'hidden', 'aria-hidden': 'true', tabindex: '-1' });
+    this.folderInput = h('input', { type: 'file', class: 'hidden', 'aria-hidden': 'true', tabindex: '-1' });
+    this.folderInput.setAttribute('webkitdirectory', '');
+    this.folderInput.setAttribute('directory', '');
+    this.fileInput.addEventListener('change', () => this.openFileList(this.fileInput.files, false));
+    this.folderInput.addEventListener('change', () => this.openFileList(this.folderInput.files, true));
+
+    const searchInput = h('input', { type: 'search', placeholder: 'key, value or data', id: 'find', autocomplete: 'off' });
+    const searchForm = h(
+      'form',
+      { class: 'find', role: 'search', onsubmit: (e: Event) => { e.preventDefault(); this.runSearch(searchInput.value); } },
+      h('label', { for: 'find' }, icon('search'), h('span', { class: 'sr' }, 'Find')),
+      searchInput,
+    );
+
+    this.exportBtns = h(
+      'div',
+      { class: 'export' },
+      h('button', { type: 'button', class: 'btn', title: 'Export the table on screen as CSV', onclick: () => this.export('csv') }, icon('download'), 'CSV'),
+      h('button', { type: 'button', class: 'btn', title: 'Export the table on screen as JSON, with source hashes', onclick: () => this.export('json') }, icon('download'), 'JSON'),
+    );
+
+    const header = h(
+      'header',
+      { class: 'top' },
+      h('div', { class: 'brand' }, 'Forensic', h('span', {}, 'Chef')),
+      h('span', { class: 'crumb' }, '/ Registry'),
+      h('div', { class: 'grow' }),
+      searchForm,
+      h('button', { type: 'button', class: 'btn', onclick: () => this.fileInput.click() }, icon('file'), 'Open files'),
+      h('button', { type: 'button', class: 'btn', onclick: () => this.folderInput.click() }, icon('folder'), 'Open folder'),
+      this.exportBtns,
+    );
+
+    this.evidenceList = h('div', { class: 'evidence' });
+    this.bookmarkList = h('div', { class: 'bookmarks' });
+    this.side = h(
+      'nav',
+      { class: 'side', 'aria-label': 'Evidence' },
+      h('h2', {}, 'Loaded hives'),
+      this.evidenceList,
+      h('h2', {}, icon('bookmark'), 'Bookmarks'),
+      this.bookmarkList,
+    );
+    this.content = h('section', { class: 'content', 'aria-live': 'polite' });
+    this.statusBar = h('footer', { class: 'status' });
+    this.busy = h('div', { class: 'busy hidden', role: 'status' });
+    this.overlay = h('div', { class: 'drop hidden' }, h('div', {}, 'Drop hive files or a registry folder'), h('small', {}, 'Files are read in this browser only'));
+
+    this.root.append(header, h('main', { class: 'body' }, this.side, this.content), this.statusBar, this.overlay, this.busy, this.fileInput, this.folderInput);
+    this.renderSide();
+
+    // Drag and drop of files and folders.
+    let depth = 0;
+    window.addEventListener('dragenter', (e) => { e.preventDefault(); depth++; this.overlay.classList.remove('hidden'); });
+    window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) this.overlay.classList.add('hidden'); });
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      depth = 0;
+      this.overlay.classList.add('hidden');
+      if (e.dataTransfer) this.openDrop(e.dataTransfer);
+    });
+  }
+
+  // ---------- loading ----------
+
+  private async openFileList(list: FileList | null, folder: boolean) {
+    if (!list || !list.length) return;
+    const files = Array.from(list).map((f) => fromFile(f));
+    await this.openEvidence(files, folder ? 'folder' : 'files');
+    this.fileInput.value = '';
+    this.folderInput.value = '';
+  }
+
+  private async openDrop(dt: DataTransfer) {
+    const entries = Array.from(dt.items)
+      .map((i) => (i as DataTransferItem & { webkitGetAsEntry?: () => FileSystemEntry | null }).webkitGetAsEntry?.())
+      .filter((x): x is FileSystemEntry => !!x);
+    let files: EvidenceFile[];
+    if (entries.length) {
+      files = [];
+      for (const en of entries) await collectEntry(en, '', files);
+    } else {
+      files = Array.from(dt.files).map((f) => fromFile(f));
+    }
+    await this.openEvidence(files, 'drop');
+  }
+
+  private async openEvidence(files: EvidenceFile[], how: string) {
+    this.setBusy(`Reading ${files.length} file${files.length === 1 ? '' : 's'}…`);
+    try {
+      const res = await loadEvidence(this.plugins, files, (m) => this.setBusy(m));
+      this.artifacts.push(...res.opened);
+      this.renderSide();
+      if (res.opened.length) this.showOverview(res.opened[0]);
+      const parts = [`Opened ${res.opened.length} hive${res.opened.length === 1 ? '' : 's'} from ${how}`];
+      const logs = res.opened.reduce((n, a) => n + a.sources.filter((s) => s.role !== 'Hive').length, 0);
+      if (logs) parts.push(`${logs} transaction log${logs === 1 ? '' : 's'} paired`);
+      if (res.skipped.length) parts.push(`${res.skipped.length} other file${res.skipped.length === 1 ? '' : 's'} skipped`);
+      if (res.errors.length) parts.push(`${res.errors.length} failed: ${res.errors.map((e) => `${e.file.name} (${e.message})`).join('; ')}`);
+      this.toast(parts.join(' · '), res.errors.length ? 'warn' : 'ok');
+    } finally {
+      this.setBusy('');
+      this.renderStatus();
+    }
+  }
+
+  private setBusy(msg: string) {
+    this.busy.textContent = msg;
+    this.busy.classList.toggle('hidden', !msg);
+  }
+
+  private toast(msg: string, tone: 'ok' | 'warn') {
+    const t = h('div', { class: `toast ${tone}`, role: 'status' }, msg);
+    this.root.append(t);
+    setTimeout(() => t.remove(), 8000);
+  }
+
+  // ---------- side bar ----------
+
+  private renderSide() {
+    clear(this.evidenceList);
+    clear(this.bookmarkList);
+    if (!this.artifacts.length) {
+      this.evidenceList.append(h('p', { class: 'muted' }, 'No evidence loaded.'));
+      this.bookmarkList.append(h('p', { class: 'muted' }, 'Bookmarks appear for SAM, SYSTEM, SOFTWARE and NTUSER.DAT.'));
+      return;
+    }
+    for (const art of this.artifacts) {
+      const map = new Map<string, TreeEntry>();
+      this.treeEls.set(art.id, map);
+      const ul = h('ul', { class: 'tree', role: 'tree' });
+      for (const n of art.roots()) ul.append(this.treeItem(art, n, 0, map));
+      const head = h(
+        'button',
+        { type: 'button', class: 'art-head', onclick: () => this.showOverview(art), title: art.subtitle },
+        icon('file'),
+        h('span', { class: 'art-title' }, art.title),
+        art.subtitle !== art.title ? h('span', { class: 'art-sub' }, art.subtitle) : null,
+      );
+      this.evidenceList.append(h('div', { class: 'art', 'data-art': art.id }, head, ul));
+
+      const bms = art.bookmarks();
+      if (bms.length) {
+        const list = h('ul', { class: 'bm-list' });
+        for (const b of bms) {
+          list.append(
+            h('li', {}, h('button', { type: 'button', class: 'bm', 'data-bm': `${art.id}:${b.id}`, title: b.description, onclick: () => this.showBookmark(art, b.id) }, b.label)),
+          );
+        }
+        this.bookmarkList.append(h('div', { class: 'bm-group' }, h('div', { class: 'bm-head' }, art.title), list));
+      }
+    }
+    if (!this.bookmarkList.childElementCount) {
+      this.bookmarkList.append(h('p', { class: 'muted' }, 'Bookmarks appear for SAM, SYSTEM, SOFTWARE and NTUSER.DAT.'));
+    }
+    this.highlight();
+  }
+
+  private treeItem(art: OpenedArtifact, node: TreeNode, depth: number, map: Map<string, TreeEntry>): HTMLLIElement {
+    const li = h('li', { role: 'treeitem' });
+    const row = h('div', { class: `node${node.tone ? ' ' + node.tone : ''}`, 'data-id': node.id });
+    row.style.paddingLeft = `${8 + depth * 14}px`;
+    const entry: TreeEntry = { li, row, node, expanded: false, depth };
+    if (node.hasChildren) {
+      entry.toggle = h('button', { type: 'button', class: 'tw', 'aria-label': `Expand ${node.label}`, onclick: () => this.toggle(art, entry) }, icon('chevron'));
+      row.append(entry.toggle);
+    } else {
+      row.append(h('span', { class: 'tw-space' }));
+    }
+    row.append(
+      h('button', { type: 'button', class: 'label', title: node.hint ? `Last write ${node.hint} UTC` : node.label, onclick: () => this.showNode(art, node.id) }, node.label),
+    );
+    li.append(row);
+    map.set(node.id, entry);
+    return li;
+  }
+
+  private toggle(art: OpenedArtifact, e: TreeEntry, force?: boolean) {
+    const want = force ?? !e.expanded;
+    if (want === e.expanded) return;
+    e.expanded = want;
+    e.toggle?.classList.toggle('open', want);
+    e.li.setAttribute('aria-expanded', String(want));
+    if (want) {
+      if (!e.kids) {
+        e.kids = h('ul', { role: 'group' });
+        const map = this.treeEls.get(art.id)!;
+        const kids = e.node.children();
+        for (const k of kids) e.kids.append(this.treeItem(art, k, e.depth + 1, map));
+        e.li.append(e.kids);
+      }
+      e.kids.classList.remove('hidden');
+    } else {
+      e.kids?.classList.add('hidden');
+    }
+  }
+
+  private highlight() {
+    this.side.querySelectorAll('.selected').forEach((x) => x.classList.remove('selected'));
+    const c = this.current;
+    if (!c.art) return;
+    if (c.kind === 'node' && c.key) this.treeEls.get(c.art.id)?.get(c.key)?.row.classList.add('selected');
+    if (c.kind === 'overview') this.side.querySelector(`[data-art="${c.art.id}"] .art-head`)?.classList.add('selected');
+    if (c.kind === 'bookmark') this.side.querySelector(`[data-bm="${c.art.id}:${c.key}"]`)?.classList.add('selected');
+  }
+
+  // ---------- views ----------
+
+  private show(kind: ViewKind, art: OpenedArtifact | undefined, table: ResultTable | undefined, key?: string, rowKey?: string) {
+    this.current = { kind, art, table, key };
+    this.selectedRowKey = rowKey;
+    this.sort = null;
+    this.filter = '';
+    this.renderContent();
+    this.renderStatus();
+    this.highlight();
+  }
+
+  private showOverview(art: OpenedArtifact) {
+    const rows: Row[] = [];
+    for (const s of art.sources) {
+      rows.push({
+        key: s.file.path,
+        cells: {
+          file: s.file.path,
+          role: s.role,
+          size: `${s.file.size.toLocaleString()} bytes`,
+          load: s.sha256AtLoad,
+          check: s.sha256AtCheck || '',
+          result: s.unchanged === undefined ? 'not checked' : s.unchanged ? 'Unchanged' : 'CHANGED',
+        },
+        tone: s.unchanged === false ? 'warn' : undefined,
+      });
+    }
+    const info = art.info?.() || [];
+    this.show('overview', art, {
+      title: art.title,
+      subtitle: art.subtitle,
+      notes: [
+        'Evidence is read into this browser’s memory only. Nothing is written back to the files and nothing is sent over the network.',
+        'Each file was hashed when loaded, then read again from disk after parsing and hashed a second time.',
+      ],
+      columns: [
+        { key: 'file', label: 'File' },
+        { key: 'role', label: 'Role' },
+        { key: 'size', label: 'Size' },
+        { key: 'load', label: 'SHA-256 at load', mono: true },
+        { key: 'check', label: 'SHA-256 after parse', mono: true },
+        { key: 'result', label: 'Result' },
+      ],
+      rows: [
+        ...rows,
+        ...info.map(([k, v], i) => ({ key: `info${i}`, cells: { file: k, role: '', size: '', load: v, check: '', result: '' } })),
+      ],
+    });
+  }
+
+  private showNode(art: OpenedArtifact, nodeId: string, rowKey?: string) {
+    const node = art.findNode(nodeId);
+    if (!node) return;
+    this.show('node', art, node.table(), nodeId, rowKey);
+  }
+
+  private showBookmark(art: OpenedArtifact, id: string) {
+    const b = art.bookmarks().find((x) => x.id === id);
+    if (!b) return;
+    const t = b.run();
+    t.notes = [b.description, ...(t.notes || [])];
+    this.show('bookmark', art, t, id);
+  }
+
+  private runSearch(q: string) {
+    q = q.trim();
+    if (!q) return;
+    if (!this.artifacts.length) {
+      this.toast('Open evidence first, then search.', 'warn');
+      return;
+    }
+    const rows: Row[] = [];
+    let i = 0;
+    for (const art of this.artifacts) {
+      for (const hit of art.search(q, 500)) {
+        rows.push({ key: String(i++), cells: { hive: art.title, where: hit.where, match: hit.match }, goto: hit.goto });
+      }
+    }
+    this.show('search', undefined, {
+      title: `Search: "${q}"`,
+      subtitle: `${rows.length} result${rows.length === 1 ? '' : 's'}${rows.length >= 500 ? ' (first 500 per hive)' : ''}`,
+      notes: ['Searches key names, value names and string data. Click a result to open it in the tree.'],
+      columns: [
+        { key: 'hive', label: 'Hive' },
+        { key: 'where', label: 'Location', mono: true },
+        { key: 'match', label: 'Match' },
+      ],
+      rows,
+    });
+  }
+
+  private goto(ref: GotoRef) {
+    const art = this.artifacts.find((a) => a.id === ref.artifactId);
+    if (!art) return;
+    const map = this.treeEls.get(art.id)!;
+    const path = art.pathTo(ref.nodeId);
+    for (const id of path.slice(0, -1)) {
+      const e = map.get(id);
+      if (e) this.toggle(art, e, true);
+    }
+    this.showNode(art, ref.nodeId, ref.rowKey);
+    map.get(ref.nodeId)?.row.scrollIntoView({ block: 'nearest' });
+  }
+
+  private setView(art: OpenedArtifact, id: string) {
+    art.setView?.(id);
+    this.renderSide();
+    this.showOverview(art);
+  }
+
+  // ---------- content pane ----------
+
+  private visibleRows(t: ResultTable): Row[] {
+    let rows = t.rows;
+    if (this.filter) {
+      const f = this.filter.toLowerCase();
+      rows = rows.filter((r) => Object.values(r.cells).some((v) => v.toLowerCase().includes(f)));
+    }
+    if (this.sort) {
+      const { key, dir } = this.sort;
+      rows = rows.slice().sort((a, b) => dir * (a.cells[key] || '').localeCompare(b.cells[key] || '', undefined, { numeric: true }));
+    }
+    return rows;
+  }
+
+  private renderContent() {
+    clear(this.content);
+    const t = this.current.table;
+    if (this.current.kind === 'welcome' || !t) {
+      this.content.append(this.welcome());
+      return;
+    }
+    const rows = this.visibleRows(t);
+    const head = h(
+      'div',
+      { class: 'pathbar' },
+      h('h1', {}, t.title),
+      t.subtitle ? h('div', { class: 'sub' }, t.subtitle) : null,
+    );
+    const notes = t.notes?.length ? h('ul', { class: 'notes' }, t.notes.map((n) => h('li', {}, n))) : null;
+    const filterInput = h('input', { type: 'search', class: 'filter', placeholder: 'Filter rows', 'aria-label': 'Filter rows', value: this.filter });
+    filterInput.addEventListener('input', () => {
+      this.filter = filterInput.value;
+      this.renderTableOnly();
+    });
+    const tools = h('div', { class: 'tools' }, filterInput, h('span', { class: 'count' }, this.countText(rows.length, t.rows.length)));
+
+    const tableWrap = h('div', { class: 'table-wrap' }, this.renderTable(t, rows));
+    const details = h('div', { class: 'details' });
+    const hexPane = h('pre', { class: 'hex', 'aria-label': 'Hex view' });
+    const bottom = h('div', { class: 'bottom' }, h('div', { class: 'pane' }, h('h3', {}, 'Decoded'), details), h('div', { class: 'pane' }, h('h3', {}, 'Hex'), hexPane));
+    this.content.append(head, notes || '', tools, tableWrap, bottom);
+    this.renderSelection(t);
+    const sel = this.content.querySelector('tr.sel');
+    sel?.scrollIntoView({ block: 'nearest' });
+  }
+
+  private countText(shown: number, total: number) {
+    const capped = Math.min(shown, MAX_ROWS);
+    const base = shown === total ? `${total} rows` : `${shown} of ${total} rows`;
+    return shown > MAX_ROWS ? `${base} (showing first ${capped})` : base;
+  }
+
+  private renderTableOnly() {
+    const t = this.current.table;
+    if (!t) return;
+    const rows = this.visibleRows(t);
+    const wrap = this.content.querySelector('.table-wrap');
+    if (wrap) {
+      clear(wrap);
+      wrap.append(this.renderTable(t, rows));
+    }
+    const count = this.content.querySelector('.count');
+    if (count) count.textContent = this.countText(rows.length, t.rows.length);
+  }
+
+  private renderTable(t: ResultTable, rows: Row[]): HTMLElement {
+    if (!t.rows.length) return h('p', { class: 'empty' }, 'Nothing to show here.');
+    const thead = h(
+      'thead',
+      {},
+      h(
+        'tr',
+        {},
+        t.columns.map((c) => {
+          const active = this.sort?.key === c.key;
+          return h(
+            'th',
+            { scope: 'col', 'aria-sort': active ? (this.sort!.dir === 1 ? 'ascending' : 'descending') : undefined },
+            h('button', {
+              type: 'button',
+              onclick: () => {
+                this.sort = active && this.sort!.dir === 1 ? { key: c.key, dir: -1 } : active ? null : { key: c.key, dir: 1 };
+                this.renderTableOnly();
+              },
+            }, c.label, active ? (this.sort!.dir === 1 ? ' ▲' : ' ▼') : ''),
+          );
+        }),
+      ),
+    );
+    const tbody = h('tbody');
+    for (const r of rows.slice(0, MAX_ROWS)) {
+      const tr = h('tr', { class: [r.tone || '', r.key === this.selectedRowKey ? 'sel' : ''].join(' ').trim(), tabindex: '0' });
+      tr.addEventListener('click', () => this.selectRow(t, r));
+      tr.addEventListener('dblclick', () => r.goto && this.goto(r.goto));
+      tr.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') r.goto && this.current.kind !== 'node' ? this.goto(r.goto) : this.selectRow(t, r);
+      });
+      for (const c of t.columns) {
+        const v = r.cells[c.key] ?? '';
+        tr.append(h('td', { class: c.mono ? 'mono' : '', title: v.length > 60 ? v : undefined }, v));
+      }
+      tbody.append(tr);
+    }
+    return h('table', {}, thead, tbody);
+  }
+
+  private selectRow(t: ResultTable, r: Row) {
+    this.selectedRowKey = r.key;
+    this.content.querySelectorAll('tr.sel').forEach((x) => x.classList.remove('sel'));
+    const rows = this.content.querySelectorAll('tbody tr');
+    const idx = this.visibleRows(t).slice(0, MAX_ROWS).indexOf(r);
+    rows[idx]?.classList.add('sel');
+    this.renderSelection(t);
+  }
+
+  private renderSelection(t: ResultTable) {
+    const details = this.content.querySelector('.details');
+    const hexPane = this.content.querySelector('.hex');
+    if (!details || !hexPane) return;
+    clear(details);
+    hexPane.textContent = '';
+    const r = t.rows.find((x) => x.key === this.selectedRowKey);
+    if (!r) {
+      details.append(h('p', { class: 'muted' }, 'Select a row to see it decoded.'));
+      return;
+    }
+    const pairs: [string, string][] = r.details || t.columns.map((c) => [c.label, r.cells[c.key] ?? '']);
+    const dl = h('dl');
+    for (const [k, v] of pairs) dl.append(h('dt', {}, k), h('dd', {}, v));
+    details.append(dl);
+    if (r.goto && this.current.kind !== 'node') {
+      const ref = r.goto;
+      details.append(h('button', { type: 'button', class: 'btn small', onclick: () => this.goto(ref) }, 'Open key in tree'));
+    }
+    hexPane.textContent = r.bytes ? hexDump(r.bytes) : 'No raw bytes for this row.';
+  }
+
+  private welcome(): HTMLElement {
+    return h(
+      'div',
+      { class: 'welcome' },
+      h('div', { class: 'shield' }, icon('shield')),
+      h('h1', {}, 'Open registry evidence'),
+      h('p', {}, 'Load SAM, SYSTEM, SOFTWARE or NTUSER.DAT hives. Add their .LOG1 and .LOG2 files, or open the whole folder, and transaction logs are applied in memory automatically.'),
+      h(
+        'div',
+        { class: 'choices' },
+        h('button', { type: 'button', class: 'btn primary', onclick: () => this.fileInput.click() }, icon('file'), 'Open file(s)'),
+        h('button', { type: 'button', class: 'btn primary', onclick: () => this.folderInput.click() }, icon('folder'), 'Open registry folder'),
+      ),
+      h('p', { class: 'muted' }, 'Or drag files or a folder anywhere on this page.'),
+      h(
+        'ul',
+        { class: 'promises' },
+        h('li', {}, 'Runs fully offline. The page blocks all network requests.'),
+        h('li', {}, 'Evidence files are only read, never modified.'),
+        h('li', {}, 'Every file is hashed (SHA-256) at load and re-checked after parsing.'),
+      ),
+    );
+  }
+
+  // ---------- status bar ----------
+
+  private renderStatus() {
+    clear(this.statusBar);
+    const csp = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') || '';
+    const offline = /connect-src 'none'/.test(csp);
+    this.statusBar.append(
+      h('span', { class: offline ? 'ok' : 'warn' }, offline ? '● Offline: network blocked by page policy' : '● Network policy missing'),
+      h('span', {}, 'Read-only'),
+    );
+    const art = this.current.art;
+    if (art) {
+      const hive = art.sources[0];
+      if (hive) {
+        const ok = art.sources.every((s) => s.unchanged);
+        this.statusBar.append(
+          h('span', { class: `mono ${ok ? 'ok' : 'warn'}`, title: art.sources.map((s) => `${s.file.path}: ${s.sha256AtLoad}`).join('\n') },
+            `SHA-256 ${hive.sha256AtLoad.slice(0, 16)}… · ${ok ? 'unchanged' : 'CHECK FAILED'}`),
+        );
+      }
+      for (const s of art.status()) this.statusBar.append(h('span', { class: s.tone || '' }, s.label));
+      if (art.views && art.views.length > 1) {
+        const sel = h('select', { 'aria-label': 'Hive view' });
+        for (const v of art.views) {
+          const o = h('option', { value: v.id }, v.label);
+          if (v.id === art.activeView) o.selected = true;
+          sel.append(o);
+        }
+        sel.addEventListener('change', () => this.setView(art, sel.value));
+        this.statusBar.append(h('label', { class: 'view' }, 'View ', sel));
+      }
+    }
+  }
+
+  // ---------- export ----------
+
+  private export(kind: 'csv' | 'json') {
+    const t = this.current.table;
+    if (!t || !t.rows.length) {
+      this.toast('Nothing to export yet. Open a key, bookmark or search first.', 'warn');
+      return;
+    }
+    const view: ResultTable = { ...t, rows: this.visibleRows(t) };
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const base = safeFileName(`ForensicChef_${this.current.art?.title || 'search'}_${t.title}_${stamp}`);
+    if (kind === 'csv') download(`${base}.csv`, tableToCsv(view), 'text/csv;charset=utf-8');
+    else download(`${base}.json`, tableToJson(view, this.current.art), 'application/json');
+  }
+}
+
+/** Walk a dropped folder recursively. */
+async function collectEntry(entry: FileSystemEntry, prefix: string, out: EvidenceFile[]): Promise<void> {
+  const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+  if (entry.isFile) {
+    const file = await new Promise<File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej));
+    out.push(fromFile(file, path));
+  } else if (entry.isDirectory) {
+    const reader = (entry as FileSystemDirectoryEntry).createReader();
+    for (;;) {
+      const batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej));
+      if (!batch.length) break;
+      for (const e of batch) await collectEntry(e, path, out);
+    }
+  }
+}

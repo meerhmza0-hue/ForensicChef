@@ -1,0 +1,26 @@
+{
+  "name": "forensicchef",
+  "version": "0.1.0",
+  "description": "Offline, in-browser Windows forensic artifact parser",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/test.mjs",
+    "typecheck": "tsc -p .",
+    "fixtures": "python3 tests/fixtures/make_hives.py"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meerhmza0-hue/ForensicChef.git"
+  },
+  "bugs": {
+    "url": "https://github.com/meerhmza0-hue/ForensicChef/issues"
+  },
+  "homepage": "https://github.com/meerhmza0-hue/ForensicChef#readme",
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "esbuild": "^0.25.10",
+    "typescript": "^5.9.3"
+  },
+  "private": true,
+  "type": "module"
+}

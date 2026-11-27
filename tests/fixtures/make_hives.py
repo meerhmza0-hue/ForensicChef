@@ -1,0 +1,400 @@
+"""
+Build small synthetic registry hives for the test suite.
+
+This writer is independent of the TypeScript parser. Its output is also
+checked with the third-party `regipy` library (see check_with_regipy.py) so
+that the fixtures are known to be valid hives.
+
+Outputs (next to this script):
+  clean.hiv            clean hive with keys, value types, big data, a deleted key
+  dirty.hiv            same hive marked dirty, with one value changed only in the log
+  dirty.hiv.LOG1       new-format (HvLE) transaction log holding the change
+  NTUSER.DAT, SYSTEM, SOFTWARE, SAM  tiny hives for the bookmark tests
+"""
+import os
+import struct
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FT = 133000000000000000  # 2022-06-19 (a FILETIME)
+NONE = 0xFFFFFFFF
+
+
+def marvin32(data: bytes, seed: int = 0x82EF4D887A4E55C5) -> int:
+    lo = seed & 0xFFFFFFFF
+    hi = (seed >> 32) & 0xFFFFFFFF
+    M = 0xFFFFFFFF
+
+    def rotl(x, n):
+        return ((x << n) | (x >> (32 - n))) & M
+
+    def mix():
+        nonlocal lo, hi
+        hi ^= lo
+        lo = rotl(lo, 20)
+        lo = (lo + hi) & M
+        hi = rotl(hi, 9)
+        hi ^= lo
+        lo = rotl(lo, 27)
+        lo = (lo + hi) & M
+        hi = rotl(hi, 19)
+
+    i = 0
+    n = len(data)
+    while i + 4 <= n:
+        lo = (lo + struct.unpack_from('<I', data, i)[0]) & M
+        mix()
+        i += 4
+    rem = n - i
+    final = 0x80
+    if rem == 1:
+        final = 0x8000 | data[i]
+    elif rem == 2:
+        final = 0x800000 | data[i] | (data[i + 1] << 8)
+    elif rem == 3:
+        final = 0x80000000 | data[i] | (data[i + 1] << 8) | (data[i + 2] << 16)
+    lo = (lo + final) & M
+    mix()
+    mix()
+    return (hi << 32) | lo
+
+
+class Builder:
+    def __init__(self, hbin_pages=4):
+        self.size = hbin_pages * 4096
+        self.data = bytearray(self.size)
+        self.pos = 32
+        self.free_cells = []
+
+    def alloc(self, payload: bytes) -> int:
+        size = (len(payload) + 4 + 7) & ~7
+        off = self.pos
+        struct.pack_into('<i', self.data, off, -size)
+        self.data[off + 4:off + 4 + len(payload)] = payload
+        self.pos += size
+        assert self.pos <= self.size, 'hbin full'
+        return off
+
+    def free(self, payload: bytes) -> int:
+        """Write a cell that looks deleted (positive size)."""
+        off = self.alloc(payload)
+        size = -struct.unpack_from('<i', self.data, off)[0]
+        struct.pack_into('<i', self.data, off, size)
+        return off
+
+    def patch_u32(self, cell_off: int, field: int, value: int):
+        struct.pack_into('<I', self.data, cell_off + 4 + field, value)
+
+    def nk(self, name: str, parent: int, flags=0x20, ts=FT) -> int:
+        nb = name.encode('latin-1') if flags & 0x20 else name.encode('utf-16-le')
+        body = struct.pack('<2sHQ' + 'I' * 15 + 'HH', b'nk', flags, ts, 0, parent, 0, 0, NONE, NONE, 0, NONE,
+                           NONE, NONE, 0, 0, 0, 0, 0, len(nb), 0) + nb
+        return self.alloc(body)
+
+    def vk(self, name: str, typ: int, data: bytes, big=False, ascii_name=True) -> int:
+        nb = name.encode('latin-1') if ascii_name else name.encode('utf-16-le')
+        flags = 1 if ascii_name else 0
+        if len(data) <= 4:
+            size = len(data) | 0x80000000
+            inline = data.ljust(4, b'\0')
+            dataoff = struct.unpack('<I', inline)[0]
+        elif big:
+            segs = []
+            for i in range(0, len(data), 16344):
+                segs.append(self.alloc(data[i:i + 16344]))
+            lst = self.alloc(b''.join(struct.pack('<I', s) for s in segs))
+            dataoff = self.alloc(struct.pack('<2sHI', b'db', len(segs), lst))
+            size = len(data)
+        else:
+            dataoff = self.alloc(data)
+            size = len(data)
+        return self.alloc(struct.pack('<2sHIIIHH', b'vk', len(nb), size, dataoff, typ, flags, 0) + nb)
+
+    def set_values(self, key: int, values):
+        if not values:
+            return
+        lst = self.alloc(b''.join(struct.pack('<I', v) for v in values))
+        self.patch_u32(key, 0x24, len(values))
+        self.patch_u32(key, 0x28, lst)
+
+    def set_subkeys(self, key: int, subkeys, names):
+        # lh list: offset + hash (hash value is not checked by readers)
+        body = struct.pack('<2sH', b'lh', len(subkeys)) + b''.join(
+            struct.pack('<II', s, hash_name(n)) for s, n in zip(subkeys, names))
+        lst = self.alloc(body)
+        self.patch_u32(key, 0x14, len(subkeys))
+        self.patch_u32(key, 0x1C, lst)
+
+    def finish(self, root: int, minor=5, seq=(1, 1), name='test') -> bytes:
+        # leftover space becomes one free cell
+        if self.pos < self.size:
+            struct.pack_into('<i', self.data, self.pos, self.size - self.pos)
+        hb = bytearray(self.data)
+        hb[0:4] = b'hbin'
+        struct.pack_into('<III', hb, 4, 0, self.size, 0)
+        base = bytearray(4096)
+        base[0:4] = b'regf'
+        struct.pack_into('<IIQIIIIIII', base, 4, seq[0], seq[1], FT, 1, minor, 0, 1, root, self.size, 1)
+        nm = name.encode('utf-16-le')[:64]
+        base[0x30:0x30 + len(nm)] = nm
+        struct.pack_into('<I', base, 0x1FC, checksum(base))
+        return bytes(base) + bytes(hb)
+
+
+def hash_name(n: str) -> int:
+    h = 0
+    for c in n.upper():
+        h = (h * 37 + ord(c)) & 0xFFFFFFFF
+    return h
+
+
+def checksum(base: bytes) -> int:
+    x = 0
+    for i in range(0, 0x1FC, 4):
+        x ^= struct.unpack_from('<I', base, i)[0]
+    if x == 0xFFFFFFFF:
+        return 0xFFFFFFFE
+    if x == 0:
+        return 1
+    return x
+
+
+def sz(s: str) -> bytes:
+    return (s + '\0').encode('utf-16-le')
+
+
+def tree(b: Builder, spec, parent=NONE, root=False):
+    """spec = (name, values[(name,type,data[,big])], children[spec...], ts)"""
+    name, values, children = spec[0], spec[1], spec[2]
+    ts = spec[3] if len(spec) > 3 else FT
+    k = b.nk(name, parent, 0x2C if root else 0x20, ts)
+    kids = [tree(b, c, k) for c in children]
+    if kids:
+        order = sorted(range(len(kids)), key=lambda i: children[i][0].upper())
+        b.set_subkeys(k, [kids[i] for i in order], [children[i][0] for i in order])
+    vals = []
+    for v in values:
+        big = len(v) > 3 and v[3]
+        vals.append(b.vk(v[0], v[1], v[2], big=big, ascii_name=all(ord(c) < 128 for c in v[0])))
+    b.set_values(k, vals)
+    return k
+
+
+def build_main(dirty=False):
+    b = Builder(hbin_pages=16)
+    big = bytes((i * 7) & 0xFF for i in range(40000))
+    spec = ('ROOT', [], [
+        ('Software', [], [
+            ('Vendor', [
+                ('', 1, sz('default value')),
+                ('Path', 1, sz('C:\\Program Files\\Vendor\\app.exe')),
+                ('Expand', 2, sz('%SystemRoot%\\system32')),
+                ('Count', 4, struct.pack('<I', 42)),
+                ('BigEndian', 5, struct.pack('>I', 7)),
+                ('Quad', 11, struct.pack('<Q', 1234567890123)),
+                ('Multi', 7, sz('one') + sz('two') + b'\0\0'),
+                ('Blob', 3, bytes(range(16))),
+                ('Big', 3, big, True),
+                ('Ünïcode', 1, sz('wide name')),
+            ], []),
+        ]),
+        ('System', [('Marker', 1, sz('before'))], []),
+    ])
+    root = tree(b, spec, root=True)
+    # A deleted key with one value, left in free cells.
+    dv = b.vk('GoneValue', 1, sz('deleted data'))
+    dvl = b.alloc(struct.pack('<I', dv))
+    dk_body = struct.pack('<2sHQ' + 'I' * 15 + 'HH', b'nk', 0x20, FT, 0, root, 0, 0, NONE, NONE, 1, dvl,
+                          NONE, NONE, 0, 0, 0, 0, 0, len(b'DeletedKey'), 0) + b'DeletedKey'
+    dk = b.free(dk_body)
+    dv_data = struct.unpack_from('<I', b.data, dv + 4 + 8)[0]
+    for off in (dv, dvl, dv_data):
+        size = -struct.unpack_from('<i', b.data, off)[0]
+        struct.pack_into('<i', b.data, off, size)
+    return b, root
+
+
+def write(name, data):
+    with open(os.path.join(HERE, name), 'wb') as f:
+        f.write(data)
+
+
+def find_marker(data: bytes) -> int:
+    return data.index('before'.encode('utf-16-le'))
+
+
+def main():
+    b, root = build_main()
+    clean = b.finish(root, name='clean.hiv')
+    write('clean.hiv', clean)
+
+    # Dirty hive: primary file still says "before"; the log changes it to "after!".
+    dirty = bytearray(b.finish(root, seq=(6, 5), name='dirty.hiv'))
+    write('dirty.hiv', bytes(dirty))
+    marker_abs = find_marker(dirty)
+    page_rel = ((marker_abs - 4096) // 4096) * 4096
+    page = bytearray(dirty[4096 + page_rel:4096 + page_rel + 4096])
+    m = marker_abs - 4096 - page_rel
+    page[m:m + 12] = 'after!'.encode('utf-16-le')
+
+    log_base = bytearray(dirty[:512])
+    struct.pack_into('<I', log_base, 0x1C, 6)  # file type: new-format log
+    struct.pack_into('<II', log_base, 4, 5, 5)
+    struct.pack_into('<I', log_base, 0x1FC, checksum(log_base))
+
+    hbins_size = len(dirty) - 4096
+    refs = struct.pack('<II', page_rel, 4096)
+    body = refs + bytes(page)
+    size = ((40 + len(body) + 511) // 512) * 512
+    entry = bytearray(size)
+    struct.pack_into('<4sIIIII', entry, 0, b'HvLE', size, 0, 5, hbins_size, 1)
+    entry[40:40 + len(body)] = body
+    h1 = marvin32(bytes(entry[40:]))
+    struct.pack_into('<Q', entry, 0x18, h1)
+    h2 = marvin32(bytes(entry[:32]))
+    struct.pack_into('<Q', entry, 0x20, h2)
+    write('dirty.hiv.LOG1', bytes(log_base) + bytes(entry))
+
+    write('NTUSER.DAT', build_ntuser())
+    write('SYSTEM', build_system())
+    write('SOFTWARE', build_software())
+    write('SAM', build_sam())
+
+
+def rot13(s):
+    out = []
+    for c in s:
+        if 'a' <= c <= 'z':
+            out.append(chr((ord(c) - 97 + 13) % 26 + 97))
+        elif 'A' <= c <= 'Z':
+            out.append(chr((ord(c) - 65 + 13) % 26 + 65))
+        else:
+            out.append(c)
+    return ''.join(out)
+
+
+def mru(*idx):
+    return b''.join(struct.pack('<I', i) for i in idx) + struct.pack('<I', 0xFFFFFFFF)
+
+
+def build_ntuser():
+    b = Builder(hbin_pages=4)
+    ua = bytearray(72)
+    struct.pack_into('<IIII', ua, 0, 0, 5, 3, 65000)
+    struct.pack_into('<Q', ua, 60, FT)
+    exe = rot13('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\notepad.exe')
+    spec = ('ROOT', [], [
+        ('Environment', [], []),
+        ('Software', [], [('Microsoft', [], [('Windows', [], [('CurrentVersion', [], [
+            ('Run', [('Updater', 1, sz('C:\\Users\\u\\AppData\\upd.exe'))], []),
+            ('Explorer', [], [
+                ('RecentDocs', [
+                    ('MRUListEx', 3, mru(1, 0)),
+                    ('0', 3, sz('old.txt') + b'\x00' * 6),
+                    ('1', 3, sz('new.docx') + b'\x00' * 6),
+                ], [('.txt', [('MRUListEx', 3, mru(0)), ('0', 3, sz('old.txt') + b'\x00' * 6)], [])]),
+                ('TypedPaths', [('url1', 1, sz('C:\\Evidence')), ('url2', 1, sz('\\\\server\\share'))], []),
+                ('WordWheelQuery', [('MRUListEx', 3, mru(0)), ('0', 3, sz('secret plans'))], []),
+                ('UserAssist', [], [('{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}', [], [
+                    ('Count', [(exe, 3, bytes(ua))], []),
+                ])]),
+            ]),
+        ])])])]),
+    ])
+    return b.finish(tree(b, spec, root=True), name='NTUSER.DAT')
+
+
+def build_system():
+    b = Builder(hbin_pages=6)
+    ftb = struct.pack('<Q', FT)
+    props = ('Properties', [], [('{83da6326-97a6-4088-9453-a1923f573b29}', [], [
+        ('0064', [('', 0xFFFF0010, ftb)], []),
+        ('0066', [('', 0xFFFF0010, struct.pack('<Q', FT + 10000000))], []),
+        ('0067', [('', 0xFFFF0010, struct.pack('<Q', FT + 20000000))], []),
+    ])])
+    usb_path = '_??_USBSTOR#Disk&Ven_Kingston&Prod_DataTraveler&Rev_1.00#ABC123&0#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}'
+    spec = ('ROOT', [], [
+        ('Select', [('Current', 4, struct.pack('<I', 1))], []),
+        ('MountedDevices', [
+            ('\\DosDevices\\E:', 3, sz(usb_path)[:-2]),
+            ('\\DosDevices\\C:', 3, struct.pack('<IQ', 0x12345678, 1048576)),
+        ], []),
+        ('ControlSet001', [], [
+            ('Control', [], [
+                ('ComputerName', [], [('ComputerName', [('ComputerName', 1, sz('WORKSTATION-7'))], [])]),
+                ('TimeZoneInformation', [
+                    ('TimeZoneKeyName', 1, sz('Pakistan Standard Time')),
+                    ('Bias', 4, struct.pack('<i', -300)),
+                ], []),
+            ]),
+            ('Enum', [], [
+                ('USBSTOR', [], [('Disk&Ven_Kingston&Prod_DataTraveler&Rev_1.00', [], [
+                    ('ABC123&0', [('FriendlyName', 1, sz('Kingston DataTraveler USB Device'))], [props]),
+                ])]),
+                ('USB', [], [('VID_0951&PID_1666', [], [
+                    ('ABC123', [('DeviceDesc', 1, sz('@usb.inf,%usb.devicedesc%;USB Mass Storage Device')),
+                                ('Service', 1, sz('USBSTOR'))], [props]),
+                ])]),
+            ]),
+            ('Services', [], [('Tcpip', [], [('Parameters', [('Hostname', 1, sz('workstation-7'))], [
+                ('Interfaces', [], [('{11111111-2222-3333-4444-555555555555}', [
+                    ('EnableDHCP', 4, struct.pack('<I', 1)),
+                    ('DhcpIPAddress', 1, sz('192.168.1.20')),
+                    ('DhcpServer', 1, sz('192.168.1.1')),
+                    ('LeaseObtainedTime', 4, struct.pack('<I', 1700000000)),
+                ], [])]),
+            ])])]),
+        ]),
+    ])
+    return b.finish(tree(b, spec, root=True), name='SYSTEM')
+
+
+def build_software():
+    b = Builder(hbin_pages=4)
+    spec = ('ROOT', [], [
+        ('Classes', [], []),
+        ('Microsoft', [], [
+            ('Windows', [], [('CurrentVersion', [], [
+                ('Run', [('SecurityHealth', 2, sz('%windir%\\system32\\SecurityHealthSystray.exe'))], []),
+                ('Uninstall', [], [('{APP-1}', [
+                    ('DisplayName', 1, sz('7-Zip 23.01')),
+                    ('DisplayVersion', 1, sz('23.01')),
+                    ('Publisher', 1, sz('Igor Pavlov')),
+                    ('InstallDate', 1, sz('20240105')),
+                ], [])]),
+            ])]),
+            ('Windows NT', [], [('CurrentVersion', [
+                ('ProductName', 1, sz('Windows 10 Pro')),
+                ('CurrentBuild', 1, sz('22631')),
+                ('DisplayVersion', 1, sz('23H2')),
+                ('InstallDate', 4, struct.pack('<I', 1700000000)),
+                ('RegisteredOwner', 1, sz('john')),
+            ], [])]),
+        ]),
+    ])
+    return b.finish(tree(b, spec, root=True), name='SOFTWARE')
+
+
+def build_sam():
+    b = Builder(hbin_pages=4)
+    f = bytearray(0x50)
+    struct.pack_into('<Q', f, 0x08, FT)            # last login
+    struct.pack_into('<Q', f, 0x18, FT - 864000000000)  # password last set
+    struct.pack_into('<Q', f, 0x20, 0x7FFFFFFFFFFFFFFF)  # never expires
+    struct.pack_into('<I', f, 0x30, 1001)
+    struct.pack_into('<H', f, 0x38, 0x0210)
+    struct.pack_into('<HH', f, 0x40, 2, 17)
+    name = 'analyst'.encode('utf-16-le')
+    full = 'Case Analyst'.encode('utf-16-le')
+    v = bytearray(0xCC)
+    struct.pack_into('<II', v, 0x0C, 0, len(name))
+    struct.pack_into('<II', v, 0x18, len(name), len(full))
+    v += name + full
+    spec = ('ROOT', [], [('SAM', [], [('Domains', [], [('Account', [], [('Users', [], [
+        ('000003E9', [('F', 3, bytes(f)), ('V', 3, bytes(v))], []),
+        ('Names', [], [('analyst', [('', 0x3E9, b'')], [])]),
+    ])])])])])
+    return b.finish(tree(b, spec, root=True), name='SAM')
+
+
+if __name__ == '__main__':
+    main()

@@ -60,3 +60,14 @@ await build({
   logLevel: 'error',
 });
 console.log('dist/compare-recmd.mjs');
+
+await build({
+  entryPoints: ['tools/run-bookmarks.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node18',
+  outfile: 'dist/run-bookmarks.mjs',
+  logLevel: 'error',
+});
+console.log('dist/run-bookmarks.mjs');

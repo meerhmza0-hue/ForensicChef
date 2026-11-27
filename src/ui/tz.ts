@@ -23,6 +23,11 @@ export const TZ_TEXT: Record<TimeZoneTag, { tag: string; title: string; legend: 
     title: 'Date text written by a program, with no time zone. Shown unchanged.',
     legend: 'NO TZ: stored by the program as date text with no time zone and shown unchanged.',
   },
+  offset: {
+    tag: 'OFFSET',
+    title: 'Date text that carries its own UTC offset (e.g. +05:00). Shown unchanged.',
+    legend: 'OFFSET: stored by the program as date text with its own UTC offset and shown unchanged.',
+  },
 };
 
 /** Split "Last run (UTC)" into its text and tag. */
@@ -61,6 +66,9 @@ export function tablesZones(t: ResultTable): Set<TimeZoneTag> {
     const z = splitTz(c.label, c.tz).tz;
     if (z && hasValues(t, c.key)) out.add(z);
   }
+  for (const r of t.rows) {
+    for (const [k, z] of Object.entries(r.cellTz || {})) if (r.cells[k]) out.add(z);
+  }
   if (t.columns.some((c: Column) => c.key === PROPERTY_COLUMN)) {
     for (const r of t.rows) {
       const z = splitTz(r.cells[PROPERTY_COLUMN] || '').tz;
@@ -74,7 +82,7 @@ export function tablesZones(t: ResultTable): Set<TimeZoneTag> {
 export function tzBanner(zones: Set<TimeZoneTag>): HTMLElement | null {
   if (!zones.size) return null;
   const items: HTMLElement[] = [];
-  for (const z of ['utc', 'local', 'none'] as TimeZoneTag[]) {
+  for (const z of ['utc', 'local', 'offset', 'none'] as TimeZoneTag[]) {
     if (zones.has(z)) items.push(h('li', {}, tzChip(z), ' ', TZ_TEXT[z].legend.replace(/^[^:]+:\s*/, '')));
   }
   return h('div', { class: 'tzbar', role: 'note', 'aria-label': 'Time zones in this view' },

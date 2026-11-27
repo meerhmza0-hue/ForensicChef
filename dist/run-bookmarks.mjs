@@ -938,6 +938,13 @@ function currentControlSet(h) {
   const name = `ControlSet${String(n).padStart(3, "0")}`;
   return h.get(name) ? name : "ControlSet001";
 }
+function textDateTz(s) {
+  const t = s.trim();
+  if (!t) return void 0;
+  if (/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/i.test(t)) return "utc";
+  if (/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?[+-]\d{2}:\d{2}$/.test(t)) return "offset";
+  return "none";
+}
 function row(ctx, key, rowKey, cells, valueName) {
   const r = {
     key: rowKey,
@@ -2496,6 +2503,8 @@ var tasks = {
         lastWrite: lastWrite(t),
         id: t.name
       }, "DynamicInfo");
+      const regTz = textDateTz(r.cells.registered);
+      if (regTz) r.cellTz = { registered: regTz };
       if (hidden || !tr) r.tone = "warn";
       const desc = str(t, "Description");
       if (desc) r.details = [["Description", desc]];
@@ -2513,7 +2522,7 @@ var tasks = {
         col("lastSuccess", "Last success (UTC)", true),
         col("result", "Last result", true),
         col("state", "State"),
-        col("registered", "Registration date (no time zone)"),
+        col("registered", "Registration date"),
         col("inTree", "In Tree"),
         col("id", "Task ID", true)
       ],

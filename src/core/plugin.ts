@@ -97,6 +97,8 @@ export interface TreeNode {
 export interface Bookmark {
   id: string;
   group: string;
+  /** Optional heading within the group (e.g. "Execution", "Network"). */
+  section?: string;
   label: string;
   description: string;
   run(): ResultTable;

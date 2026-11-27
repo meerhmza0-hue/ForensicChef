@@ -64,6 +64,7 @@ function recentDocsRows(ctx: BookmarkCtx, k: RegKey, group: string, rows: Row[])
 
 const recentDocs: BookmarkDef = {
   id: 'ntuser.recentdocs',
+  section: 'Files and folders',
   group: 'NTUSER',
   label: 'RecentDocs',
   description: 'Files and folders recently opened through Explorer, newest first.',
@@ -92,6 +93,7 @@ const recentDocs: BookmarkDef = {
 
 const userAssist: BookmarkDef = {
   id: 'ntuser.userassist',
+  section: 'Execution',
   group: 'NTUSER',
   label: 'UserAssist',
   description: 'Programs launched from the Explorer shell, with run counts and last run time.',
@@ -155,6 +157,7 @@ function simpleList(id: string, label: string, sub: string, description: string)
   return {
     id,
     group: 'NTUSER',
+    section: 'Files and folders',
     label,
     description,
     run(ctx) {
@@ -218,6 +221,7 @@ export const RUN_COLUMNS = [
 
 const runKeys: BookmarkDef = {
   id: 'ntuser.run',
+  section: 'Persistence',
   group: 'NTUSER',
   label: 'Run keys',
   description: 'Programs set to start when this user logs on.',

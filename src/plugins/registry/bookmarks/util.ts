@@ -105,3 +105,74 @@ export function propertyTable(ctx: BookmarkCtx, title: string, key: RegKey, name
     `${key.path} · last write ${lastWrite(key)}`,
   );
 }
+
+/** Column shorthand. */
+export function col(key: string, label: string, mono = false) {
+  return mono ? { key, label, mono } : { key, label };
+}
+
+/** FILETIME held in an 8-byte value (REG_QWORD or REG_BINARY). */
+export function qwordTime(k: RegKey | undefined, name: string): string {
+  return filetimeValue(k?.value(name));
+}
+
+/** FILETIME split over two DWORD values (e.g. LocalProfileLoadTimeLow/High). */
+export function splitTime(k: RegKey | undefined, low: string, high: string): string {
+  const lo = num(k, low);
+  const hi = num(k, high);
+  if (lo === undefined || hi === undefined) return '';
+  return filetimeToString((BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0));
+}
+
+/** A 16-byte SYSTEMTIME as "YYYY-MM-DD HH:MM:SS.mmm" (time zone is whatever the writer used). */
+export function systemTime(d: Uint8Array, o = 0): string {
+  if (d.length < o + 16) return '';
+  const v = new DataView(d.buffer, d.byteOffset + o, 16);
+  const [y, mo, , day, hh, mi, ss, ms] = [0, 2, 4, 6, 8, 10, 12, 14].map((i) => v.getUint16(i, true));
+  if (!y || mo < 1 || mo > 12 || day < 1 || day > 31 || hh > 23 || mi > 59 || ss > 59 || ms > 999) return '';
+  const p = (n: number, w = 2) => String(n).padStart(w, '0');
+  return `${p(y, 4)}-${p(mo)}-${p(day)} ${p(hh)}:${p(mi)}:${p(ss)}.${p(ms, 3)}`;
+}
+
+export function u32(d: Uint8Array, o: number): number {
+  return d.length >= o + 4 ? new DataView(d.buffer, d.byteOffset + o, 4).getUint32(0, true) : 0;
+}
+
+export function u16(d: Uint8Array, o: number): number {
+  return d.length >= o + 2 ? new DataView(d.buffer, d.byteOffset + o, 2).getUint16(0, true) : 0;
+}
+
+/** Printable UTF-16LE strings of at least `min` characters found in binary data. */
+export function utf16Strings(d: Uint8Array, min = 4): string[] {
+  const out: string[] = [];
+  for (const start of [0, 1]) {
+    let cur = '';
+    for (let i = start; i + 1 < d.length; i += 2) {
+      const c = d[i] | (d[i + 1] << 8);
+      if (c >= 0x20 && c < 0xd800 && c !== 0xfffe && c !== 0xffff) cur += String.fromCharCode(c);
+      else {
+        if (cur.length >= min) out.push(cur);
+        cur = '';
+      }
+    }
+    if (cur.length >= min) out.push(cur);
+  }
+  return out;
+}
+
+/** All control sets present (ControlSet001...), current first. */
+export function controlSets(h: Hive): string[] {
+  const cur = currentControlSet(h);
+  const all = h.root().subkeys().map((k) => k.name).filter((n) => /^ControlSet\d{3}$/i.test(n));
+  return [cur, ...all.filter((n) => n !== cur)];
+}
+
+/** Value names of a key, in MRUList (letters) order, for old-style MRU lists. */
+export function mruList(k: RegKey): string[] {
+  const s = str(k, 'MRUList');
+  return s ? s.split('') : [];
+}
+
+export function yesNo(n: number | undefined): string {
+  return n === undefined ? '' : n ? 'Yes' : 'No';
+}

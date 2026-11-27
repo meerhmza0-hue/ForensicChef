@@ -5,6 +5,7 @@ import { RUN_COLUMNS, runKeyRows } from './ntuser';
 
 const installed: BookmarkDef = {
   id: 'software.installed',
+  section: 'Installed software',
   group: 'SOFTWARE',
   label: 'Installed programs',
   description: 'Programs listed under Uninstall, for 64-bit and 32-bit views.',
@@ -55,6 +56,7 @@ const installed: BookmarkDef = {
 
 const runKeys: BookmarkDef = {
   id: 'software.run',
+  section: 'Persistence',
   group: 'SOFTWARE',
   label: 'Run keys',
   description: 'Programs set to start for every user.',
@@ -73,6 +75,7 @@ const runKeys: BookmarkDef = {
 
 const osVersion: BookmarkDef = {
   id: 'software.osversion',
+  section: 'System information',
   group: 'SOFTWARE',
   label: 'Windows version',
   description: 'Product name, build, install date and registered owner.',

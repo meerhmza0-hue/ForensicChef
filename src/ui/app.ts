@@ -1,4 +1,4 @@
-import type { ArtifactPlugin, EvidenceFile, GotoRef, OpenedArtifact, ResultTable, Row, TreeNode } from '../core/plugin';
+import type { ArtifactPlugin, Bookmark, EvidenceFile, GotoRef, OpenedArtifact, ResultTable, Row, TreeNode } from '../core/plugin';
 import { fromFile, loadEvidence } from '../core/loader';
 import { clear, h, icon } from './dom';
 import { hexDump } from './hexdump';
@@ -7,6 +7,7 @@ import { download, safeFileName, tableToCsv, tableToJson } from './export';
 const MAX_ROWS = 5000;
 const CATEGORIES = ['SAM', 'SOFTWARE', 'SYSTEM', 'NTUSER', 'Other'];
 /** Hive colours: readable on the dark theme, differing in lightness as well as hue. */
+const SECTION_ORDER = ['Accounts', 'Execution', 'Persistence', 'Files and folders', 'Devices', 'Network', 'Internet', 'Installed software', 'Security settings', 'System information'];
 const HIVE_COLORS = ['#58A6FF', '#F0883E', '#3FB950', '#D2A8FF', '#E3B341', '#FF7B9C', '#56D4DD', '#A5D6A7'];
 
 type ViewKind = 'overview' | 'node' | 'bookmark' | 'search' | 'welcome';
@@ -265,13 +266,23 @@ export class App {
 
       const bms = art.bookmarks();
       if (bms.length) {
-        const list = h('ul', { class: 'bm-list' });
+        // Bookmarks are listed under section headings, in the order sections first appear.
+        const sections = new Map<string, Bookmark[]>();
         for (const b of bms) {
-          list.append(
-            h('li', {}, h('button', { type: 'button', class: 'bm', 'data-bm': `${art.id}:${b.id}`, title: b.description, onclick: () => this.showBookmark(art, b.id) }, b.label)),
-          );
+          const s = b.section || 'Other';
+          sections.set(s, [...(sections.get(s) || []), b]);
         }
-        const group = h('div', { class: 'bm-group' }, h('div', { class: 'bm-head' }, h('span', { class: 'swatch', 'aria-hidden': 'true' }), art.title), list);
+        const order = [...SECTION_ORDER.filter((s) => sections.has(s)), ...[...sections.keys()].filter((s) => !SECTION_ORDER.includes(s))];
+        const group = h('div', { class: 'bm-group' }, h('div', { class: 'bm-head' }, h('span', { class: 'swatch', 'aria-hidden': 'true' }), art.title));
+        for (const s of order) {
+          const list = h('ul', { class: 'bm-list' });
+          for (const b of sections.get(s)!) {
+            list.append(
+              h('li', {}, h('button', { type: 'button', class: 'bm', 'data-bm': `${art.id}:${b.id}`, title: b.description, onclick: () => this.showBookmark(art, b.id) }, b.label)),
+            );
+          }
+          group.append(h('div', { class: 'bm-section' }, s), list);
+        }
         group.style.setProperty('--hive', color);
         this.bookmarkList.append(group);
       }

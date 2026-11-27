@@ -72,6 +72,14 @@ function normType(t: string): string {
   return t.toLowerCase().replace(/^reg_?/, '').replace(/[^a-z0-9]/g, '');
 }
 
+/** RECmd raw data may be hex (with or without separators) or base64. Return upper-case hex. */
+function normRaw(s: string): string {
+  const t = s.trim();
+  if (/^([0-9a-fA-F]{2}[-\s:]?)*$/.test(t)) return t.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+  if (/^[A-Za-z0-9+/]+={0,2}$/.test(t)) return Buffer.from(t, 'base64').toString('hex').toUpperCase();
+  return t.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+}
+
 function normHex(s: string): string {
   return s.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
 }
@@ -160,9 +168,9 @@ function compareHive(hivePath: string, dumpPath: string, lines: string[]) {
         same = false;
       }
       const data = ov.data();
-      if (tv.raw && normHex(tv.raw).length > 0) {
+      if (tv.raw && tv.raw.trim().length > 0) {
         const ourHex = normHex(hex(data));
-        const theirHex = normHex(tv.raw);
+        const theirHex = normRaw(tv.raw);
         if (ourHex !== theirHex) {
           tally.add(`Raw data differs (${typeName(ov.type)})`, `${where}: ours ${data.length} bytes ${clip(ourHex)} / RECmd ${theirHex.length / 2} bytes ${clip(theirHex)}`);
           same = false;

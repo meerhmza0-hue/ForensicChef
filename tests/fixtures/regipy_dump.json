@@ -1,0 +1,1344 @@
+{
+ "NTUSER.DAT": [
+  {
+   "path": "Environment",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Internet Explorer\\TypedURLs",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "url1",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "url2",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Internet Explorer\\TypedURLsTime",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "url1",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "url2",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Internet Explorer",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Office\\16.0\\Common\\Identity\\Identities\\id1_ADAL",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "EmailAddress",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "FriendlyName",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Office\\16.0\\Common\\Identity\\Identities",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Office\\16.0\\Common\\Identity",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Office\\16.0\\Common",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Office\\16.0\\Word\\Security\\Trusted Documents\\TrustRecords",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "%USERPROFILE%/Downloads/invoice.docm",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Office\\16.0\\Word\\Security\\Trusted Documents",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Office\\16.0\\Word\\Security",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Office\\16.0\\Word\\User MRU\\LiveId_ABC\\File MRU",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Item 1",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Office\\16.0\\Word\\User MRU\\LiveId_ABC",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Office\\16.0\\Word\\User MRU",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Office\\16.0\\Word",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Office\\16.0",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Office",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Terminal Server Client\\Default",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "MRU0",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "MRU1",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Terminal Server Client\\Servers\\10.0.0.5",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "UsernameHint",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Terminal Server Client\\Servers",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Terminal Server Client",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ComDlg32\\CIDSizeMRU",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "0",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "MRUListEx",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ComDlg32\\LastVisitedPidlMRU",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "0",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "MRUListEx",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ComDlg32\\OpenSavePidlMRU\\docx",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "0",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "MRUListEx",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ComDlg32\\OpenSavePidlMRU",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ComDlg32",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\MountPoints2\\##fileserver#evidence",
+   "ts": "2022-06-18 04:26:44",
+   "values": [
+    {
+     "name": "_LabelFromReg",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\MountPoints2\\{aaaaaaaa-1111-2222-3333-444444444444}",
+   "ts": "2022-06-18 04:26:43",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\MountPoints2",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RecentDocs\\.txt",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "0",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "MRUListEx",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RecentDocs",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "0",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "1",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "MRUListEx",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "a",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "b",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "MRUList",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "OneDrive",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "Updater",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\TypedPaths",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "url1",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "url2",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Desktop",
+     "type": "REG_EXPAND_SZ"
+    },
+    {
+     "name": "Personal",
+     "type": "REG_EXPAND_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\UserAssist\\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\\Count",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "{1NP14R77-02R7-4R5Q-O744-2RO1NR5198O7}\\abgrcnq.rkr",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\UserAssist\\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\UserAssist",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\WordWheelQuery",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "0",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "MRUListEx",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Updater",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Sysinternals\\PsExec",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "EulaAccepted",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Sysinternals",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  }
+ ],
+ "SAM": [
+  {
+   "path": "SAM\\Domains\\Account\\Users\\000003E9",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "F",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "V",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "SAM\\Domains\\Account\\Users\\Names\\analyst",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "",
+     "type": "1001"
+    }
+   ]
+  },
+  {
+   "path": "SAM\\Domains\\Account\\Users\\Names",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "SAM\\Domains\\Account\\Users",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "SAM\\Domains\\Account",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "SAM\\Domains",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "SAM",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  }
+ ],
+ "SOFTWARE": [
+  {
+   "path": "Classes",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows\\CurrentVersion\\Authentication\\LogonUI",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "LastLoggedOnUser",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "LastLoggedOnUserSID",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows\\CurrentVersion\\Authentication",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "SecurityHealth",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows\\CurrentVersion\\Explorer",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows\\CurrentVersion\\Run",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "SecurityHealth",
+     "type": "REG_EXPAND_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows\\CurrentVersion\\Uninstall\\{APP-1}",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "DisplayName",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "DisplayVersion",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "InstallDate",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "Publisher",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows\\CurrentVersion\\Uninstall",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows\\CurrentVersion",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows Defender\\Exclusions\\Paths",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "C:\\Windows\\Temp",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows Defender\\Exclusions",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows Defender",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\notepad.exe",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\sethc.exe",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Debugger",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\NetworkList\\Profiles\\{PROFILE-1}",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Category",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "DateCreated",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "DateLastConnected",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "NameType",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "ProfileName",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\NetworkList\\Profiles",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\NetworkList\\Signatures\\Unmanaged\\SIG1",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "DefaultGatewayMac",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "ProfileGuid",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\NetworkList\\Signatures\\Unmanaged",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\NetworkList\\Signatures",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\NetworkList",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\S-1-5-21-1-2-3-1001",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "LocalProfileLoadTimeHigh",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "LocalProfileLoadTimeLow",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "ProfileImagePath",
+     "type": "REG_EXPAND_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\ProfileList",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tasks\\{TASK-1}",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Actions",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "Author",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "DynamicInfo",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "Path",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tasks\\{TASK-2}",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "DynamicInfo",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "Path",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tasks",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tree\\Backup",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Id",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "Index",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "SD",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tree\\Updater",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Id",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "Index",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tree",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Schedule",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Winlogon",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "AutoAdminLogon",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "DefaultPassword",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "Shell",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "CurrentBuild",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "DisplayVersion",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "InstallDate",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "ProductName",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "RegisteredOwner",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  }
+ ],
+ "SYSTEM": [
+  {
+   "path": "ControlSet001\\Control\\ComputerName\\ComputerName",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "ComputerName",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Control\\ComputerName",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Control\\FileSystem",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "NtfsDisableLastAccessUpdate",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Control\\Lsa",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "DisableRestrictedAdmin",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Control\\Session Manager\\AppCompatCache",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "AppCompatCache",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Control\\Session Manager\\Memory Management\\PrefetchParameters",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "EnablePrefetcher",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Control\\Session Manager\\Memory Management",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "ClearPageFileAtShutdown",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Control\\Session Manager",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Control\\Terminal Server\\WinStations\\RDP-Tcp",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "PortNumber",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "UserAuthentication",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Control\\Terminal Server\\WinStations",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Control\\Terminal Server",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "fDenyTSConnections",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Control\\TimeZoneInformation",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Bias",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "TimeZoneKeyName",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Control\\Windows",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "ShutdownTime",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Control",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Enum\\USB\\VID_0951&PID_1666\\ABC123\\Properties\\{83da6326-97a6-4088-9453-a1923f573b29}\\0064",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "",
+     "type": "REG_FILETIME"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Enum\\USB\\VID_0951&PID_1666\\ABC123\\Properties\\{83da6326-97a6-4088-9453-a1923f573b29}\\0066",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "",
+     "type": "REG_FILETIME"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Enum\\USB\\VID_0951&PID_1666\\ABC123\\Properties\\{83da6326-97a6-4088-9453-a1923f573b29}\\0067",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "",
+     "type": "REG_FILETIME"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Enum\\USB\\VID_0951&PID_1666\\ABC123\\Properties\\{83da6326-97a6-4088-9453-a1923f573b29}",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Enum\\USB\\VID_0951&PID_1666\\ABC123\\Properties",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Enum\\USB\\VID_0951&PID_1666\\ABC123",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "DeviceDesc",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "Service",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Enum\\USB\\VID_0951&PID_1666",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Enum\\USB",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Enum\\USBSTOR\\Disk&Ven_Kingston&Prod_DataTraveler&Rev_1.00\\ABC123&0\\Properties\\{83da6326-97a6-4088-9453-a1923f573b29}\\0064",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "",
+     "type": "REG_FILETIME"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Enum\\USBSTOR\\Disk&Ven_Kingston&Prod_DataTraveler&Rev_1.00\\ABC123&0\\Properties\\{83da6326-97a6-4088-9453-a1923f573b29}\\0066",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "",
+     "type": "REG_FILETIME"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Enum\\USBSTOR\\Disk&Ven_Kingston&Prod_DataTraveler&Rev_1.00\\ABC123&0\\Properties\\{83da6326-97a6-4088-9453-a1923f573b29}\\0067",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "",
+     "type": "REG_FILETIME"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Enum\\USBSTOR\\Disk&Ven_Kingston&Prod_DataTraveler&Rev_1.00\\ABC123&0\\Properties\\{83da6326-97a6-4088-9453-a1923f573b29}",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Enum\\USBSTOR\\Disk&Ven_Kingston&Prod_DataTraveler&Rev_1.00\\ABC123&0\\Properties",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Enum\\USBSTOR\\Disk&Ven_Kingston&Prod_DataTraveler&Rev_1.00\\ABC123&0",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "FriendlyName",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Enum\\USBSTOR\\Disk&Ven_Kingston&Prod_DataTraveler&Rev_1.00",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Enum\\USBSTOR",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Enum",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Services\\bam\\State\\UserSettings\\S-1-5-21-1-2-3-1001",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "\\Device\\HarddiskVolume3\\Tools\\mimikatz.exe",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "Version",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Services\\bam\\State\\UserSettings",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Services\\bam\\State",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Services\\bam",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Services\\BTHPORT\\Parameters\\Devices\\a1b2c3d4e5f6",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "LastSeen",
+     "type": "REG_QWORD"
+    },
+    {
+     "name": "Name",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Services\\BTHPORT\\Parameters\\Devices",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Services\\BTHPORT\\Parameters",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Services\\BTHPORT",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Services\\EvilSvc",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "DisplayName",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "ImagePath",
+     "type": "REG_EXPAND_SZ"
+    },
+    {
+     "name": "ObjectName",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "Start",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "Type",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Services\\LanmanServer\\Shares",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Loot",
+     "type": "REG_MULTI_SZ"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Services\\LanmanServer",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Services\\Tcpip\\Parameters\\Interfaces\\{11111111-2222-3333-4444-555555555555}",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "DhcpIPAddress",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "DhcpServer",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "EnableDHCP",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "LeaseObtainedTime",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Services\\Tcpip\\Parameters\\Interfaces",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Services\\Tcpip\\Parameters",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Hostname",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Services\\Tcpip",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Services",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "MountedDevices",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "\\DosDevices\\C:",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "\\DosDevices\\E:",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Select",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Current",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  }
+ ],
+ "clean.hiv": [
+  {
+   "path": "Software\\Vendor",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "Big",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "BigEndian",
+     "type": "REG_DWORD_BIG_ENDIAN"
+    },
+    {
+     "name": "Blob",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "Count",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "Expand",
+     "type": "REG_EXPAND_SZ"
+    },
+    {
+     "name": "Multi",
+     "type": "REG_MULTI_SZ"
+    },
+    {
+     "name": "Path",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "Quad",
+     "type": "REG_QWORD"
+    },
+    {
+     "name": "\u00dcn\u00efcode",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Software",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "System",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Marker",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  }
+ ]
+}

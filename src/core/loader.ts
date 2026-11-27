@@ -1,0 +1,95 @@
+import type { ArtifactPlugin, Claim, EvidenceFile, OpenedArtifact, PluginContext } from './plugin';
+import { sha256Hex } from './hash';
+
+/** Wrap a browser File as read-only evidence. File has no write API. */
+export function fromFile(file: File, relPath?: string): EvidenceFile {
+  return {
+    name: file.name,
+    path: relPath || (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
+    size: file.size,
+    async peek(n: number) {
+      return new Uint8Array(await file.slice(0, n).arrayBuffer());
+    },
+    async read() {
+      return new Uint8Array(await file.arrayBuffer());
+    },
+  };
+}
+
+/** Wrap bytes already in memory (used by tests). */
+export function fromBytes(name: string, bytes: Uint8Array, path = name): EvidenceFile {
+  return {
+    name,
+    path,
+    size: bytes.length,
+    async peek(n) {
+      return bytes.slice(0, n);
+    },
+    async read() {
+      return bytes.slice();
+    },
+  };
+}
+
+let idCounter = 0;
+export const context: PluginContext = {
+  hash: sha256Hex,
+  newId(prefix: string) {
+    idCounter += 1;
+    return `${prefix}-${idCounter}`;
+  },
+};
+
+export interface LoadResult {
+  opened: OpenedArtifact[];
+  skipped: EvidenceFile[];
+  errors: { file: EvidenceFile; message: string }[];
+}
+
+/**
+ * Offer the batch to each plugin in turn, open what they claim, then re-read
+ * every source file from disk and compare hashes to show it is unchanged.
+ */
+export async function loadEvidence(
+  plugins: ArtifactPlugin[],
+  files: EvidenceFile[],
+  onProgress?: (msg: string) => void,
+): Promise<LoadResult> {
+  let remaining = files.slice();
+  const claims: Claim[] = [];
+  for (const p of plugins) {
+    const got = await p.claim(remaining);
+    const used = new Set<EvidenceFile>();
+    for (const c of got) {
+      used.add(c.primary);
+      c.related.forEach((r) => used.add(r));
+    }
+    claims.push(...got);
+    remaining = remaining.filter((f) => !used.has(f));
+  }
+
+  const opened: OpenedArtifact[] = [];
+  const errors: LoadResult['errors'] = [];
+  for (const c of claims) {
+    const plugin = plugins.find((p) => p.id === c.pluginId)!;
+    onProgress?.(`Parsing ${c.primary.path}…`);
+    try {
+      const art = await plugin.open(c, context);
+      onProgress?.(`Verifying hashes for ${c.primary.path}…`);
+      await verifySources(art);
+      opened.push(art);
+    } catch (e) {
+      errors.push({ file: c.primary, message: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { opened, skipped: remaining, errors };
+}
+
+/** Re-read each source from disk and record whether its hash still matches. */
+export async function verifySources(art: OpenedArtifact): Promise<void> {
+  for (const s of art.sources) {
+    const fresh = await s.file.read();
+    s.sha256AtCheck = await sha256Hex(fresh);
+    s.unchanged = s.sha256AtCheck === s.sha256AtLoad;
+  }
+}

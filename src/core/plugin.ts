@@ -1,0 +1,160 @@
+/**
+ * The plugin contract. Every artifact parser (Registry today, Amcache and
+ * others later) implements ArtifactPlugin. The core and the UI only talk to
+ * plugins through these types, so adding a parser never changes the core.
+ *
+ * Integrity rule: plugins receive evidence as read-only bytes. They must
+ * never write to those bytes. Any reconstruction (for example applying
+ * transaction logs) is done on a separate in-memory copy.
+ */
+
+/** One file the examiner supplied. */
+export interface EvidenceFile {
+  /** File name, e.g. "NTUSER.DAT". */
+  name: string;
+  /** Path relative to the chosen folder, or the name for loose files. */
+  path: string;
+  size: number;
+  /** Read the first `n` bytes (used for format detection). */
+  peek(n: number): Promise<Uint8Array>;
+  /** Read the whole file. The result must be treated as read-only. */
+  read(): Promise<Uint8Array>;
+}
+
+/** A group of files a plugin wants to open together (a hive and its logs). */
+export interface Claim {
+  pluginId: string;
+  /** The main evidence file. */
+  primary: EvidenceFile;
+  /** Supporting files (transaction logs and so on). */
+  related: EvidenceFile[];
+  /** Short label shown while loading, e.g. "Registry hive". */
+  kind: string;
+}
+
+/** Hash record for one evidence file. */
+export interface SourceRecord {
+  file: EvidenceFile;
+  role: string;
+  sha256AtLoad: string;
+  sha256AtCheck?: string;
+  /** true when both hashes are present and equal. */
+  unchanged?: boolean;
+}
+
+/** A column in a result table. */
+export interface Column {
+  key: string;
+  label: string;
+  /** Render in a monospace font. */
+  mono?: boolean;
+}
+
+/** A link from a result row to a place in an artifact's tree. */
+export interface GotoRef {
+  artifactId: string;
+  nodeId: string;
+  /** Optional row to select once there (e.g. a value name). */
+  rowKey?: string;
+}
+
+export interface Row {
+  /** Stable key within its table. */
+  key: string;
+  cells: Record<string, string>;
+  /** Raw bytes for the hex pane. */
+  bytes?: Uint8Array;
+  /** Extra decoded details shown under the table. */
+  details?: [string, string][];
+  goto?: GotoRef;
+  /** Visual emphasis for recovered/deleted items. */
+  tone?: 'deleted' | 'warn';
+}
+
+export interface ResultTable {
+  title: string;
+  subtitle?: string;
+  columns: Column[];
+  rows: Row[];
+  /** Notes shown above the table, e.g. how a value was decoded. */
+  notes?: string[];
+}
+
+/** A node in an artifact's browsable tree. */
+export interface TreeNode {
+  id: string;
+  label: string;
+  /** Secondary text, e.g. a last-write time. */
+  hint?: string;
+  tone?: 'deleted' | 'warn' | 'muted';
+  hasChildren: boolean;
+  children(): TreeNode[];
+  /** The table shown when this node is selected. */
+  table(): ResultTable;
+}
+
+/** A quick check, e.g. "USB devices". */
+export interface Bookmark {
+  id: string;
+  group: string;
+  /** Optional heading within the group (e.g. "Execution", "Network"). */
+  section?: string;
+  label: string;
+  description: string;
+  run(): ResultTable;
+}
+
+export interface SearchHit {
+  goto: GotoRef;
+  where: string;
+  match: string;
+}
+
+/** Status lines shown in the status bar for an artifact. */
+export interface StatusItem {
+  label: string;
+  tone?: 'ok' | 'warn' | 'info';
+}
+
+/** An opened artifact (for the Registry plugin: one hive). */
+export interface OpenedArtifact {
+  id: string;
+  pluginId: string;
+  title: string;
+  subtitle: string;
+  /** Group used by the sidebar toggles, e.g. "SYSTEM" or "Other". */
+  category?: string;
+  sources: SourceRecord[];
+  /** Root nodes of the browsable tree. */
+  roots(): TreeNode[];
+  findNode(nodeId: string): TreeNode | undefined;
+  /** Resolve a node path (ancestors first) so the UI can expand to it. */
+  pathTo(nodeId: string): string[];
+  bookmarks(): Bookmark[];
+  search(query: string, limit: number): SearchHit[];
+  status(): StatusItem[];
+  /** Facts about the artifact for its overview page. */
+  info?(): [string, string][];
+  /** Optional alternate views (e.g. "with logs applied" / "raw file"). */
+  views?: { id: string; label: string }[];
+  activeView?: string;
+  setView?(viewId: string): void;
+}
+
+export interface PluginContext {
+  /** Hash a file's bytes (local computation). */
+  hash(bytes: Uint8Array): Promise<string>;
+  newId(prefix: string): string;
+}
+
+export interface ArtifactPlugin {
+  id: string;
+  name: string;
+  description: string;
+  /**
+   * Look at the batch and claim the files this plugin can open. Claimed
+   * files are removed from the batch before the next plugin looks.
+   */
+  claim(files: EvidenceFile[]): Promise<Claim[]>;
+  open(claim: Claim, ctx: PluginContext): Promise<OpenedArtifact>;
+}

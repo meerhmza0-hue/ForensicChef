@@ -524,7 +524,7 @@ export class App {
     });
     const zones = tablesZones(t);
     if (this.current.kind === 'node') zones.add('utc'); // key last write in the path bar
-    const banner = tzBanner(zones, this.current.kind === 'node');
+    const banner = tzBanner(zones);
     const tools = h('div', { class: 'tools' }, filterInput, h('span', { class: 'count' }, this.countText(rows.length, t.rows.length)));
 
     const tableWrap = h('div', { class: 'table-wrap' }, this.renderTable(t, rows));

@@ -182,7 +182,6 @@ button, input, select { font: inherit; color: inherit; }
 .tz-utc { color: var(--tz-utc); background: var(--tz-utc-bg); }
 .tz-local { color: var(--tz-local); background: var(--tz-local-bg); }
 .tz-none { color: var(--tz-none); background: var(--tz-none-bg); border: 1px dashed var(--muted); line-height: 14px; }
-.tz-raw { color: var(--tz-none); background: var(--tz-none-bg); margin-left: 0; }
 .tzbar { margin: 8px 16px 2px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 12px; }
 .tzbar.warn { background: var(--warn-bg); border-color: var(--warn-line); }
 .tzbar strong { display: block; margin-bottom: 4px; }

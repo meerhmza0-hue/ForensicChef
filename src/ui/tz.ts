@@ -71,15 +71,12 @@ export function tablesZones(t: ResultTable): Set<TimeZoneTag> {
 }
 
 /** The notice shown above a table that has times in it. */
-export function tzBanner(zones: Set<TimeZoneTag>, rawValues: boolean): HTMLElement | null {
-  if (!zones.size && !rawValues) return null;
+export function tzBanner(zones: Set<TimeZoneTag>): HTMLElement | null {
+  if (!zones.size) return null;
   const warn = zones.has('local') || zones.has('none');
   const items: HTMLElement[] = [];
   for (const z of ['utc', 'local', 'none'] as TimeZoneTag[]) {
     if (zones.has(z)) items.push(h('li', {}, tzChip(z), ' ', TZ_TEXT[z].legend.replace(/^[^:]+:\s*/, '')));
-  }
-  if (rawValues) {
-    items.push(h('li', {}, h('span', { class: 'tz tz-raw' }, 'DATA'), ' ', 'Value data is shown exactly as stored. Dates inside strings or binary data are not interpreted, so their time zone is not known.'));
   }
   return h('div', { class: `tzbar${warn ? ' warn' : ''}`, role: 'note', 'aria-label': 'Time zones in this view' },
     h('strong', {}, warn ? 'Not every time in this view is UTC. Times are shown as stored and never converted.' : 'Times are shown as stored and never converted.'),

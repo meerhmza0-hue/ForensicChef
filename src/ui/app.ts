@@ -154,8 +154,11 @@ export class App {
       this.renderSide();
       if (res.opened.length) this.showOverview(res.opened[0]);
       const parts = [`Opened ${res.opened.length} hive${res.opened.length === 1 ? '' : 's'} from ${how}`];
-      const logs = res.opened.reduce((n, a) => n + a.sources.filter((s) => s.role !== 'Hive').length, 0);
+      const count = (re: RegExp) => res.opened.reduce((n, a) => n + a.sources.filter((s, i) => i > 0 && re.test(s.role)).length, 0);
+      const logs = count(/log/i);
+      const related = count(/^(?!.*log)/i);
       if (logs) parts.push(`${logs} transaction log${logs === 1 ? '' : 's'} paired`);
+      if (related) parts.push(`${related} backup${related === 1 ? '' : 's'} (.SAV) grouped with ${related === 1 ? 'its hive' : 'their hives'}`);
       if (res.skipped.length) parts.push(`${res.skipped.length} other file${res.skipped.length === 1 ? '' : 's'} skipped`);
       if (res.errors.length) parts.push(`${res.errors.length} failed: ${res.errors.map((e) => `${e.file.name} (${e.message})`).join('; ')}`);
       this.toast(parts.join(' · '), res.errors.length ? 'warn' : 'ok');
@@ -591,14 +594,14 @@ export class App {
       }
       for (const s of art.status()) this.statusBar.append(h('span', { class: s.tone || '' }, s.label));
       if (art.views && art.views.length > 1) {
-        const sel = h('select', { 'aria-label': 'Hive view' });
+        const sel = h('select', { 'aria-label': 'Hive source' });
         for (const v of art.views) {
           const o = h('option', { value: v.id }, v.label);
           if (v.id === art.activeView) o.selected = true;
           sel.append(o);
         }
         sel.addEventListener('change', () => this.setView(art, sel.value));
-        this.statusBar.append(h('label', { class: 'view' }, 'View ', sel));
+        this.statusBar.append(h('label', { class: 'view' }, 'Source ', sel));
       }
     }
   }

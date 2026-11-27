@@ -259,3 +259,34 @@ test('each hive gets a category for the sidebar toggles', async () => {
   const arts = await openAll(['SAM', 'SOFTWARE', 'SYSTEM', 'NTUSER.DAT', 'clean.hiv']);
   assert.deepEqual(arts.map((a) => a.category), ['SAM', 'SOFTWARE', 'SYSTEM', 'NTUSER', 'Other']);
 });
+
+test('a hive, its .SAV backup and its logs are grouped into one entry', async () => {
+  const files = [
+    fromBytes('SOFTWARE', load('SOFTWARE'), 'case/config/SOFTWARE'),
+    fromBytes('SOFTWARE.SAV', load('SOFTWARE'), 'case/config/SOFTWARE.SAV'),
+    fromBytes('dirty.hiv', load('dirty.hiv'), 'case/config/dirty.hiv'),
+    fromBytes('dirty.hiv.LOG1', load('dirty.hiv.LOG1'), 'case/config/dirty.hiv.LOG1'),
+    fromBytes('SOFTWARE.SAV', load('SOFTWARE'), 'case/other/SOFTWARE.SAV'),
+  ];
+  const res = await loadEvidence([registryPlugin], files);
+  assert.deepEqual(res.errors, []);
+  assert.equal(res.opened.length, 3);
+  const [sw, dirty, savOnly] = res.opened;
+  assert.equal(sw.title, 'SOFTWARE');
+  assert.deepEqual(sw.sources.map((s) => s.role), ['Hive', 'Setup backup (.SAV)']);
+  assert.deepEqual(sw.views!.map((v) => v.id), ['raw', 'sav']);
+  sw.setView!('sav');
+  assert.ok(sw.status().some((s) => /setup backup/.test(s.label)));
+  assert.equal(bookmark(sw, 'software.installed').rows[0].cells.name, '7-Zip 23.01');
+  assert.deepEqual(dirty.views!.map((v) => v.id), ['applied', 'raw']);
+  assert.equal(savOnly.title, 'SOFTWARE.SAV (setup backup)');
+  assert.equal(savOnly.category, 'SOFTWARE');
+  assert.equal(savOnly.views, undefined);
+});
+
+test('root key is labelled with the hive name', async () => {
+  const [art] = await openAll(['SYSTEM']);
+  const root = art.roots()[0];
+  assert.equal(root.label, 'SYSTEM (root)');
+  assert.match(root.table().subtitle!, /stored root key name "ROOT"/);
+});

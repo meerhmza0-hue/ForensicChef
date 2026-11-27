@@ -4233,13 +4233,13 @@ async function verifySources(art) {
 }
 
 // src/ui/export.ts
-function csvCell(s) {
-  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+function csvCell(s, excelSafe) {
+  const v = excelSafe && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
-function tableToCsv(t) {
-  const lines = [t.columns.map((c) => csvCell(c.label)).join(",")];
-  for (const r of t.rows) lines.push(t.columns.map((c) => csvCell(r.cells[c.key] ?? "")).join(","));
+function tableToCsv(t, excelSafe = false) {
+  const lines = [t.columns.map((c) => csvCell(c.label, excelSafe)).join(",")];
+  for (const r of t.rows) lines.push(t.columns.map((c) => csvCell(r.cells[c.key] ?? "", excelSafe)).join(","));
   return "\uFEFF" + lines.join("\r\n") + "\r\n";
 }
 

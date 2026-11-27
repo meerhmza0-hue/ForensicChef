@@ -2,15 +2,17 @@ import type { OpenedArtifact, ResultTable } from '../core/plugin';
 
 /** Exports contain parsed results only. Evidence files are never re-exported. */
 
-function csvCell(s: string): string {
-  // Guard against spreadsheet formula injection from evidence content.
-  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+function csvCell(s: string, excelSafe: boolean): string {
+  // Excel-safe mode guards against spreadsheet formula injection from evidence
+  // content by prefixing an apostrophe. The default keeps values exactly as parsed.
+  const v = excelSafe && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 
-export function tableToCsv(t: ResultTable): string {
-  const lines = [t.columns.map((c) => csvCell(c.label)).join(',')];
-  for (const r of t.rows) lines.push(t.columns.map((c) => csvCell(r.cells[c.key] ?? '')).join(','));
+/** CSV of a table. Values are exact unless `excelSafe` is set. */
+export function tableToCsv(t: ResultTable, excelSafe = false): string {
+  const lines = [t.columns.map((c) => csvCell(c.label, excelSafe)).join(',')];
+  for (const r of t.rows) lines.push(t.columns.map((c) => csvCell(r.cells[c.key] ?? '', excelSafe)).join(','));
   return '﻿' + lines.join('\r\n') + '\r\n';
 }
 

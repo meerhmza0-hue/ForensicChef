@@ -79,7 +79,8 @@ export class App {
     this.exportBtns = h(
       'div',
       { class: 'export' },
-      h('button', { type: 'button', class: 'btn', title: 'Export the table on screen as CSV', onclick: () => this.export('csv') }, icon('download'), 'CSV'),
+      h('button', { type: 'button', class: 'btn', title: 'Export the table on screen as CSV, values exactly as parsed', onclick: () => this.export('csv') }, icon('download'), 'CSV'),
+      h('button', { type: 'button', class: 'btn', title: 'CSV for opening in Excel: values starting with = + - @ get a leading apostrophe so they cannot run as formulas', onclick: () => this.export('csv-excel') }, icon('download'), 'CSV for Excel'),
       h('button', { type: 'button', class: 'btn', title: 'Export the table on screen as JSON, with source hashes', onclick: () => this.export('json') }, icon('download'), 'JSON'),
     );
 
@@ -672,7 +673,7 @@ export class App {
 
   // ---------- export ----------
 
-  private export(kind: 'csv' | 'json') {
+  private export(kind: 'csv' | 'csv-excel' | 'json') {
     const t = this.current.table;
     if (!t || !t.rows.length) {
       this.toast('Nothing to export yet. Open a key, bookmark or search first.', 'warn');
@@ -682,6 +683,7 @@ export class App {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const base = safeFileName(`ForensicChef_${this.current.art?.title || 'search'}_${t.title}_${stamp}`);
     if (kind === 'csv') download(`${base}.csv`, tableToCsv(view), 'text/csv;charset=utf-8');
+    else if (kind === 'csv-excel') download(`${base}_excel-safe.csv`, tableToCsv(view, true), 'text/csv;charset=utf-8');
     else download(`${base}.json`, tableToJson(view, this.current.art), 'application/json');
   }
 }

@@ -276,8 +276,72 @@ def mru(*idx):
     return b''.join(struct.pack('<I', i) for i in idx) + struct.pack('<I', 0xFFFFFFFF)
 
 
+def guid_le(g):
+    import uuid
+    return uuid.UUID(g).bytes_le
+
+
+def qw(n):
+    return struct.pack('<Q', n)
+
+
+def dw(n):
+    return struct.pack('<I', n)
+
+
+def systemtime(y, mo, d, h, mi, sec, ms=0, dow=0):
+    return struct.pack('<8H', y, mo, dow, d, h, mi, sec, ms)
+
+
+def shim_win10(entries):
+    """entries: [(path, filetime)] -> AppCompatCache value in the Windows 10 format."""
+    out = bytearray(0x34)
+    struct.pack_into('<I', out, 0, 0x34)
+    for path, ft in entries:
+        p = path.encode('utf-16-le')
+        body = struct.pack('<H', len(p)) + p + qw(ft) + dw(0)
+        out += b'10ts' + dw(0) + dw(len(body)) + body
+    return bytes(out)
+
+
+def file_entry(name, folder=True):
+    """A shell item for a file or folder with a version 9 0xBEEF0004 block holding the long name."""
+    short = (name.upper()[:8] + '\0').encode('ascii')
+    if len(short) % 2:
+        short += b'\0'
+    head = struct.pack('<BBIIH', 0x31 if folder else 0x32, 0, 0, 0, 0x10 if folder else 0x20) + short
+    long = (name + '\0').encode('utf-16-le')
+    ext_body = struct.pack('<IIIH', 0xBEEF0004, 0, 0, 0x2E) + struct.pack('<H', 0) + qw(0) + qw(0) + struct.pack('<H', 0) + dw(0) + dw(0) + long
+    ext = struct.pack('<HH', 4 + len(ext_body) + 2, 9) + ext_body + struct.pack('<H', 0x14)
+    item = head + ext
+    return struct.pack('<H', len(item) + 2) + item
+
+
+def pidl(*parts):
+    return b''.join(parts) + b'\0\0'
+
+
+def root_item(g):
+    body = struct.pack('<BB', 0x1F, 0x50) + guid_le(g)
+    return struct.pack('<H', len(body) + 2) + body
+
+
+def volume_item(letter):
+    body = bytes([0x2F]) + (letter + ':\\').encode('ascii') + b'\0' * 19
+    return struct.pack('<H', len(body) + 2) + body
+
+
+def task_actions(cmd, args):
+    def s(x):
+        b = x.encode('utf-16-le')
+        return dw(len(b)) + b
+    return struct.pack('<H', 3) + s('Author') + struct.pack('<H', 0x6666) + s('') + s(cmd) + s(args) + s('') + struct.pack('<H', 0)
+
+
 def build_ntuser():
-    b = Builder(hbin_pages=4)
+    b = Builder(hbin_pages=8)
+    osp_pidl = pidl(root_item('20D04FE0-3AEA-1069-A2D8-08002B30309D'), volume_item('C'), file_entry('Evidence'), file_entry('report final.docx', folder=False))
+    lv_pidl = pidl(root_item('20D04FE0-3AEA-1069-A2D8-08002B30309D'), volume_item('D'), file_entry('Cases'))
     ua = bytearray(72)
     struct.pack_into('<IIII', ua, 0, 0, 5, 3, 65000)
     struct.pack_into('<Q', ua, 60, FT)
@@ -297,14 +361,50 @@ def build_ntuser():
                 ('UserAssist', [], [('{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}', [], [
                     ('Count', [(exe, 3, bytes(ua))], []),
                 ])]),
+                ('RunMRU', [('MRUList', 1, sz('ba')), ('a', 1, sz('cmd\\1')), ('b', 1, sz('powershell -ep bypass\\1'))], []),
+                ('ComDlg32', [], [
+                    ('OpenSavePidlMRU', [], [('docx', [('MRUListEx', 3, mru(0)), ('0', 3, osp_pidl)], [])]),
+                    ('LastVisitedPidlMRU', [('MRUListEx', 3, mru(0)), ('0', 3, sz('WINWORD.EXE') + lv_pidl)], []),
+                    ('CIDSizeMRU', [('MRUListEx', 3, mru(0)), ('0', 3, sz('notepad.exe') + b'\0' * 8)], []),
+                ]),
+                ('MountPoints2', [], [
+                    ('{aaaaaaaa-1111-2222-3333-444444444444}', [], [], FT + 30000000),
+                    ('##fileserver#evidence', [('_LabelFromReg', 1, sz('Evidence'))], [], FT + 40000000),
+                ]),
+                ('StartupApproved', [], [('Run', [
+                    ('Updater', 3, dw(3) + qw(FT + 50000000)),
+                    ('OneDrive', 3, dw(2) + qw(0)),
+                ], [])]),
+                ('User Shell Folders', [('Desktop', 2, sz('%USERPROFILE%\\Desktop')), ('Personal', 2, sz('\\\\fileserver\\home\\docs'))], []),
             ]),
-        ])])])]),
+        ])]),
+            ('Internet Explorer', [], [
+                ('TypedURLs', [('url1', 1, sz('https://example.org/upload')), ('url2', 1, sz('C:\\Temp'))], []),
+                ('TypedURLsTime', [('url1', 3, qw(FT + 60000000)), ('url2', 3, qw(FT))], []),
+            ]),
+            ('Terminal Server Client', [], [
+                ('Default', [('MRU0', 1, sz('10.0.0.5')), ('MRU1', 1, sz('dc01.corp.local'))], []),
+                ('Servers', [], [('10.0.0.5', [('UsernameHint', 1, sz('CORP\\admin'))], [])]),
+            ]),
+            ('Office', [], [('16.0', [], [
+                ('Word', [], [
+                    ('User MRU', [], [('LiveId_ABC', [], [('File MRU', [('Item 1', 1, sz('[F00000000][T01D8836A1C9D8000][O00000000]*C:\\Users\\u\\Documents\\plan.docx'))], [])])]),
+                    ('Security', [], [('Trusted Documents', [], [('TrustRecords', [
+                        ('%USERPROFILE%/Downloads/invoice.docm', 3, qw(FT) + b'\0' * 12 + dw(0x7FFFFFFF)),
+                    ], [])])]),
+                ]),
+                ('Common', [], [('Identity', [], [('Identities', [], [('id1_ADAL', [('EmailAddress', 1, sz('john@example.org')), ('FriendlyName', 1, sz('John'))], [])])])]),
+            ])]),
+        ]),
+            ('Sysinternals', [], [('PsExec', [('EulaAccepted', 4, dw(1))], [])]),
+        ]),
     ])
     return b.finish(tree(b, spec, root=True), name='NTUSER.DAT')
 
 
 def build_system():
-    b = Builder(hbin_pages=6)
+    b = Builder(hbin_pages=10)
+    shim = shim_win10([('C:\\Tools\\mimikatz.exe', FT + 70000000), ('C:\\Windows\\notepad.exe', FT)])
     ftb = struct.pack('<Q', FT)
     props = ('Properties', [], [('{83da6326-97a6-4088-9453-a1923f573b29}', [], [
         ('0064', [('', 0xFFFF0010, ftb)], []),
@@ -325,6 +425,16 @@ def build_system():
                     ('TimeZoneKeyName', 1, sz('Pakistan Standard Time')),
                     ('Bias', 4, struct.pack('<i', -300)),
                 ], []),
+                ('Session Manager', [], [
+                    ('AppCompatCache', [('AppCompatCache', 3, shim)], []),
+                    ('Memory Management', [('ClearPageFileAtShutdown', 4, dw(1))], [('PrefetchParameters', [('EnablePrefetcher', 4, dw(0))], [])]),
+                ]),
+                ('Windows', [('ShutdownTime', 3, qw(FT + 80000000))], []),
+                ('FileSystem', [('NtfsDisableLastAccessUpdate', 4, dw(0x80000003))], []),
+                ('Terminal Server', [('fDenyTSConnections', 4, dw(0))], [
+                    ('WinStations', [], [('RDP-Tcp', [('UserAuthentication', 4, dw(0)), ('PortNumber', 4, dw(3389))], [])]),
+                ]),
+                ('Lsa', [('DisableRestrictedAdmin', 4, dw(0))], []),
             ]),
             ('Enum', [], [
                 ('USBSTOR', [], [('Disk&Ven_Kingston&Prod_DataTraveler&Rev_1.00', [], [
@@ -335,7 +445,15 @@ def build_system():
                                 ('Service', 1, sz('USBSTOR'))], [props]),
                 ])]),
             ]),
-            ('Services', [], [('Tcpip', [], [('Parameters', [('Hostname', 1, sz('workstation-7'))], [
+            ('Services', [], [
+                ('bam', [], [('State', [], [('UserSettings', [], [('S-1-5-21-1-2-3-1001', [
+                    ('\\Device\\HarddiskVolume3\\Tools\\mimikatz.exe', 3, qw(FT + 90000000) + b'\0' * 16),
+                    ('Version', 4, dw(1)),
+                ], [])])])]),
+                ('EvilSvc', [('ImagePath', 2, sz('C:\\Windows\\Temp\\svc.exe')), ('Start', 4, dw(2)), ('Type', 4, dw(0x10)), ('ObjectName', 1, sz('LocalSystem')), ('DisplayName', 1, sz('Evil Service'))], []),
+                ('LanmanServer', [], [('Shares', [('Loot', 7, sz('CSCFlags=0') + sz('MaxUses=4294967295') + sz('Path=C:\\Loot') + sz('Permissions=0') + sz('Type=0') + b'\0\0')], [])]),
+                ('BTHPORT', [], [('Parameters', [], [('Devices', [], [('a1b2c3d4e5f6', [('Name', 3, b'Galaxy Buds\0'), ('LastSeen', 11, qw(FT + 10000000))], [])])])]),
+                ('Tcpip', [], [('Parameters', [('Hostname', 1, sz('workstation-7'))], [
                 ('Interfaces', [], [('{11111111-2222-3333-4444-555555555555}', [
                     ('EnableDHCP', 4, struct.pack('<I', 1)),
                     ('DhcpIPAddress', 1, sz('192.168.1.20')),
@@ -349,12 +467,17 @@ def build_system():
 
 
 def build_software():
-    b = Builder(hbin_pages=4)
+    b = Builder(hbin_pages=10)
+    dyn = dw(3) + qw(FT) + qw(FT + 100000000) + dw(3) + dw(0) + qw(FT + 100000000)
+    acts = task_actions('C:\\Windows\\Temp\\beacon.exe', '-silent')
+    sid = 'S-1-5-21-1-2-3-1001'
     spec = ('ROOT', [], [
         ('Classes', [], []),
         ('Microsoft', [], [
             ('Windows', [], [('CurrentVersion', [], [
                 ('Run', [('SecurityHealth', 2, sz('%windir%\\system32\\SecurityHealthSystray.exe'))], []),
+                ('Authentication', [], [('LogonUI', [('LastLoggedOnUser', 1, sz('.\\analyst')), ('LastLoggedOnUserSID', 1, sz(sid))], [])]),
+                ('Explorer', [], [('StartupApproved', [], [('Run', [('SecurityHealth', 3, dw(6) + qw(0))], [])])]),
                 ('Uninstall', [], [('{APP-1}', [
                     ('DisplayName', 1, sz('7-Zip 23.01')),
                     ('DisplayVersion', 1, sz('23.01')),
@@ -362,13 +485,39 @@ def build_software():
                     ('InstallDate', 1, sz('20240105')),
                 ], [])]),
             ])]),
+            ('Windows Defender', [], [('Exclusions', [], [('Paths', [('C:\\Windows\\Temp', 4, dw(0))], [])])]),
             ('Windows NT', [], [('CurrentVersion', [
                 ('ProductName', 1, sz('Windows 10 Pro')),
                 ('CurrentBuild', 1, sz('22631')),
                 ('DisplayVersion', 1, sz('23H2')),
                 ('InstallDate', 4, struct.pack('<I', 1700000000)),
                 ('RegisteredOwner', 1, sz('john')),
-            ], [])]),
+            ], [
+                ('ProfileList', [], [(sid, [
+                    ('ProfileImagePath', 2, sz('C:\\Users\\analyst')),
+                    ('LocalProfileLoadTimeLow', 4, dw(FT & 0xFFFFFFFF)),
+                    ('LocalProfileLoadTimeHigh', 4, dw(FT >> 32)),
+                ], [])]),
+                ('Winlogon', [('Shell', 1, sz('explorer.exe, evil.exe')), ('AutoAdminLogon', 1, sz('1')), ('DefaultPassword', 1, sz('hunter2'))], []),
+                ('Image File Execution Options', [], [('sethc.exe', [('Debugger', 1, sz('C:\\Windows\\System32\\cmd.exe'))], []), ('notepad.exe', [], [])]),
+                ('NetworkList', [], [
+                    ('Profiles', [], [('{PROFILE-1}', [
+                        ('ProfileName', 1, sz('CoffeeShop WiFi')),
+                        ('NameType', 4, dw(0x47)),
+                        ('Category', 4, dw(0)),
+                        ('DateCreated', 3, systemtime(2024, 3, 1, 9, 15, 0)),
+                        ('DateLastConnected', 3, systemtime(2024, 3, 2, 18, 30, 5)),
+                    ], [])]),
+                    ('Signatures', [], [('Unmanaged', [], [('SIG1', [
+                        ('ProfileGuid', 1, sz('{PROFILE-1}')),
+                        ('DefaultGatewayMac', 3, bytes([0x00, 0x11, 0x22, 0xAA, 0xBB, 0xCC])),
+                    ], [])])]),
+                ]),
+                ('Schedule', [], [('TaskCache', [], [
+                    ('Tasks', [], [('{TASK-1}', [('Path', 1, sz('\\Updater')), ('Actions', 3, acts), ('DynamicInfo', 3, dyn), ('Author', 1, sz('CORP\\admin'))], [])]),
+                    ('Tree', [], [('Updater', [('Id', 1, sz('{TASK-1}')), ('Index', 4, dw(3))], [])]),
+                ])]),
+            ])]),
         ]),
     ])
     return b.finish(tree(b, spec, root=True), name='SOFTWARE')

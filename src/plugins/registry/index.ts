@@ -16,7 +16,10 @@ import { decodeValue, typeName } from './values';
 import type { BookmarkDef } from './bookmarks/util';
 import { NTUSER_BOOKMARKS } from './bookmarks/ntuser';
 import { SYSTEM_BOOKMARKS } from './bookmarks/system';
+import { SYSTEM_BOOKMARKS_2 } from './bookmarks/system2';
 import { SOFTWARE_BOOKMARKS } from './bookmarks/software';
+import { SOFTWARE_BOOKMARKS_2 } from './bookmarks/software2';
+import { NTUSER_BOOKMARKS_2 } from './bookmarks/ntuser2';
 import { SAM_BOOKMARKS } from './bookmarks/sam';
 
 const LOG_RE = /^(.*)\.(log|log1|log2)$/i;
@@ -29,9 +32,9 @@ const VIEW_LABELS: Record<string, string> = {
 };
 
 const BOOKMARKS_BY_KIND: Partial<Record<HiveKind, BookmarkDef[]>> = {
-  NTUSER: NTUSER_BOOKMARKS,
-  SYSTEM: SYSTEM_BOOKMARKS,
-  SOFTWARE: SOFTWARE_BOOKMARKS,
+  NTUSER: [...NTUSER_BOOKMARKS, ...NTUSER_BOOKMARKS_2],
+  SYSTEM: [...SYSTEM_BOOKMARKS, ...SYSTEM_BOOKMARKS_2],
+  SOFTWARE: [...SOFTWARE_BOOKMARKS, ...SOFTWARE_BOOKMARKS_2],
   SAM: SAM_BOOKMARKS,
 };
 
@@ -260,6 +263,7 @@ class RegistryArtifact implements OpenedArtifact {
     return defs.map((d) => ({
       id: d.id,
       group: d.group,
+      section: d.section,
       label: d.label,
       description: d.description,
       run: () => d.run({ hive: this.hive, artifactId: this.id, nodeId: (k) => this.keyNodeId(k) }),

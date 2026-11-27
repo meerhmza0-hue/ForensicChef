@@ -290,3 +290,135 @@ test('root key is labelled with the hive name', async () => {
   assert.equal(root.label, 'SYSTEM (root)');
   assert.match(root.table().subtitle!, /stored root key name "ROOT"/);
 });
+
+test('Tier A SYSTEM bookmarks', async () => {
+  const [art] = await openAll(['SYSTEM']);
+  const shim = bookmark(art, 'system.shimcache');
+  assert.deepEqual(shim.rows.map((r) => r.cells.path), ['C:\\Tools\\mimikatz.exe', 'C:\\Windows\\notepad.exe']);
+  assert.equal(shim.rows[0].cells.lastModified, '2022-06-18 04:26:47.0000000');
+  assert.ok(shim.notes!.some((n) => /Windows 10\/11, 2 entries/.test(n)));
+  const bam = bookmark(art, 'system.bam').rows;
+  assert.equal(bam.length, 1);
+  assert.equal(bam[0].cells.program, '\\Device\\HarddiskVolume3\\Tools\\mimikatz.exe');
+  assert.equal(bam[0].cells.lastRun, '2022-06-18 04:26:49.0000000');
+  const svc = bookmark(art, 'system.services').rows.find((r) => r.cells.name === 'EvilSvc')!.cells;
+  assert.equal(svc.start, 'Automatic');
+  assert.equal(svc.type, 'Own process');
+  assert.equal(svc.image, 'C:\\Windows\\Temp\\svc.exe');
+  assert.equal(bookmark(art, 'system.shutdown').rows[0].cells.value, '2022-06-18 04:26:48.0000000');
+  const share = bookmark(art, 'system.shares').rows[0].cells;
+  assert.deepEqual([share.name, share.path, share.type, share.maxUses], ['Loot', 'C:\\Loot', 'Disk', 'Unlimited']);
+  const bt = bookmark(art, 'system.bluetooth').rows[0].cells;
+  assert.deepEqual([bt.address, bt.name, bt.lastSeen], ['A1:B2:C3:D4:E5:F6', 'Galaxy Buds', '2022-06-18 04:26:41.0000000']);
+  const ra = bookmark(art, 'system.remoteaccess').rows;
+  const rdp = ra.find((r) => r.cells.setting === 'Remote Desktop')!;
+  assert.equal(rdp.cells.meaning, 'Allowed');
+  assert.equal(rdp.tone, 'warn');
+  assert.equal(ra.find((r) => r.cells.setting === 'Network Level Authentication')!.cells.meaning, 'Not required');
+  const fs = bookmark(art, 'system.filesystem').rows;
+  assert.equal(fs.find((r) => r.cells.setting === 'NTFS last-access time updates')!.cells.meaning, 'Disabled (system managed)');
+  assert.equal(fs.find((r) => r.cells.setting === 'Prefetch')!.cells.meaning, 'Disabled');
+  assert.equal(bookmark(art, 'system.select').rows[0].cells.value, '1');
+});
+
+test('Tier A SOFTWARE bookmarks', async () => {
+  const [art] = await openAll(['SOFTWARE']);
+  const t = bookmark(art, 'software.tasks').rows[0];
+  assert.equal(t.cells.path, '\\Updater');
+  assert.equal(t.cells.actions, 'C:\\Windows\\Temp\\beacon.exe -silent');
+  assert.equal(t.cells.created, '2022-06-18 04:26:40.0000000');
+  assert.equal(t.cells.lastRun, '2022-06-18 04:26:50.0000000');
+  assert.equal(t.cells.state, 'Ready');
+  assert.equal(t.cells.inTree, 'Hidden'); // Tree entry without SD
+  assert.equal(t.tone, 'warn');
+  const p = bookmark(art, 'software.profiles').rows[0].cells;
+  assert.deepEqual([p.sid, p.path, p.loaded], ['S-1-5-21-1-2-3-1001', 'C:\\Users\\analyst', '2022-06-18 04:26:40.0000000']);
+  const logon = bookmark(art, 'software.logon').rows;
+  assert.equal(logon.find((r) => r.cells.property === 'Last logged-on user')!.cells.value, '.\\analyst');
+  assert.equal(logon.find((r) => r.cells.property === 'Shell')!.tone, 'warn');
+  assert.match(logon.find((r) => r.cells.property === 'Stored auto-logon password')!.cells.value, /^Present \(7 characters/);
+  const net = bookmark(art, 'software.networklist').rows[0].cells;
+  assert.deepEqual([net.name, net.type, net.category, net.firstConnected, net.lastConnected, net.gateway], ['CoffeeShop WiFi', 'Wireless', 'Public', '2024-03-01 09:15:00.000', '2024-03-02 18:30:05.000', '00:11:22:AA:BB:CC']);
+  const ifeo = bookmark(art, 'software.ifeo').rows;
+  assert.equal(ifeo.length, 1);
+  assert.deepEqual([ifeo[0].cells.program, ifeo[0].cells.value], ['sethc.exe', 'C:\\Windows\\System32\\cmd.exe']);
+  const sa = bookmark(art, 'software.startupapproved').rows[0].cells;
+  assert.deepEqual([sa.name, sa.state], ['SecurityHealth', 'Enabled']);
+  const def = bookmark(art, 'software.defender').rows[0];
+  assert.deepEqual([def.cells.area, def.cells.setting], ['Exclusions\\Paths', 'C:\\Windows\\Temp']);
+  assert.equal(def.tone, 'warn');
+});
+
+test('Tier A NTUSER bookmarks', async () => {
+  const [art] = await openAll(['NTUSER.DAT']);
+  assert.deepEqual(bookmark(art, 'ntuser.runmru').rows.map((r) => r.cells.command), ['powershell -ep bypass', 'cmd']);
+  const urls = bookmark(art, 'ntuser.typedurls').rows;
+  assert.deepEqual(urls.map((r) => r.cells.url), ['https://example.org/upload', 'C:\\Temp']);
+  assert.equal(urls[0].cells.typed, '2022-06-18 04:26:46.0000000');
+  const dlg = bookmark(art, 'ntuser.comdlg32').rows;
+  assert.equal(dlg.find((r) => r.cells.list === 'Opened / saved')!.cells.path, 'C:\\Evidence\\report final.docx');
+  const lv = dlg.find((r) => r.cells.list === 'Last folder per program')!.cells;
+  assert.deepEqual([lv.program, lv.path], ['WINWORD.EXE', 'D:\\Cases']);
+  assert.equal(dlg.find((r) => r.cells.list === 'Programs that used a dialog')!.cells.program, 'notepad.exe');
+  const mp = bookmark(art, 'ntuser.mountpoints2').rows;
+  assert.deepEqual(mp.map((r) => [r.cells.kind, r.cells.name]), [['Network share', '\\\\fileserver\\evidence'], ['Volume GUID', '{aaaaaaaa-1111-2222-3333-444444444444}']]);
+  const rdp = bookmark(art, 'ntuser.rdp').rows;
+  assert.deepEqual(rdp.map((r) => r.cells.server), ['10.0.0.5', 'dc01.corp.local', '10.0.0.5']);
+  assert.equal(rdp[2].cells.user, 'CORP\\admin');
+  const mru = bookmark(art, 'ntuser.officemru').rows[0].cells;
+  assert.equal(mru.path, 'C:\\Users\\u\\Documents\\plan.docx');
+  assert.equal(mru.time, filetimeToString(0x01d8836a1c9d8000n));
+  const trust = bookmark(art, 'ntuser.officetrust').rows[0];
+  assert.equal(trust.cells.document, '%USERPROFILE%\\Downloads\\invoice.docm');
+  assert.equal(trust.cells.action, 'Enabled content (macros)');
+  assert.equal(bookmark(art, 'ntuser.officeidentity').rows[0].cells.email, 'john@example.org');
+  const sa = bookmark(art, 'ntuser.startupapproved').rows;
+  const upd = sa.find((r) => r.cells.name === 'Updater')!.cells;
+  assert.deepEqual([upd.state, upd.disabledAt], ['Disabled', '2022-06-18 04:26:45.0000000']);
+  assert.equal(sa.find((r) => r.cells.name === 'OneDrive')!.cells.state, 'Enabled');
+  assert.equal(bookmark(art, 'ntuser.sysinternals').rows[0].cells.tool, 'PsExec');
+  const sf = bookmark(art, 'ntuser.shellfolders').rows;
+  assert.equal(sf.find((r) => r.cells.folder === 'Personal')!.tone, 'warn');
+  assert.equal(sf.find((r) => r.cells.folder === 'Desktop')!.tone, undefined);
+});
+
+test('every bookmark runs on every fixture hive without throwing and has a section', async () => {
+  for (const f of ['NTUSER.DAT', 'SYSTEM', 'SOFTWARE', 'SAM']) {
+    const [art] = await openAll([f]);
+    for (const b of art.bookmarks()) {
+      assert.ok(b.section, `${b.id} has a section`);
+      const t = b.run();
+      assert.ok(Array.isArray(t.rows), b.id);
+      for (const r of t.rows) assert.ok(r.goto, `${b.id}: row links to the tree`);
+    }
+  }
+});
+
+test('ShimCache decoder handles the Windows 7 64-bit and 8.1 formats', async () => {
+  const { parseShimCache } = await import('../src/plugins/registry/bookmarks/shimcache');
+  // Windows 7 x64: header 128, one 48-byte entry, path after the table.
+  const path = Buffer.from('C:\\a.exe', 'utf16le');
+  const w7 = new Uint8Array(128 + 48 + path.length);
+  const v = new DataView(w7.buffer);
+  v.setUint32(0, 0xbadc0fee, true);
+  v.setUint32(4, 1, true);
+  v.setUint16(128, path.length, true);
+  v.setUint16(130, path.length, true);
+  v.setBigUint64(136, BigInt(128 + 48), true);
+  v.setBigUint64(144, 133000000000000000n, true);
+  v.setUint32(152, 2, true); // executed
+  w7.set(path, 128 + 48);
+  const r7 = parseShimCache(w7);
+  assert.equal(r7.format, 'Windows 7 / Server 2008 R2 (64-bit)');
+  assert.deepEqual([r7.entries[0].path, r7.entries[0].executed, r7.entries[0].lastModified], ['C:\\a.exe', 'Yes', '2022-06-18 04:26:40.0000000']);
+  // Windows 8.1: header 0x80, "10ts" entries with a package name and flags.
+  const body = Buffer.concat([u16le(path.length), path, u16le(0), u32le(0), u32le(0), u64le(133000000000000000n), u32le(0)]);
+  const w81 = Buffer.concat([Buffer.concat([u32le(0x80), Buffer.alloc(0x7c)]), Buffer.from('10ts'), u32le(0), u32le(body.length), body]);
+  const r81 = parseShimCache(new Uint8Array(w81));
+  assert.equal(r81.format, 'Windows 8.1');
+  assert.deepEqual([r81.entries[0].path, r81.entries[0].executed], ['C:\\a.exe', 'No']);
+});
+
+function u16le(n: number) { const b = Buffer.alloc(2); b.writeUInt16LE(n); return b; }
+function u32le(n: number) { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; }
+function u64le(n: bigint) { const b = Buffer.alloc(8); b.writeBigUInt64LE(n); return b; }

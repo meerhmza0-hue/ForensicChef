@@ -38,6 +38,7 @@ function vString(v: Uint8Array, entry: number): string {
 
 const users: BookmarkDef = {
   id: 'sam.users',
+  section: 'Accounts',
   group: 'SAM',
   label: 'User accounts',
   description: 'Local accounts with RID, last login, password change and login counts.',

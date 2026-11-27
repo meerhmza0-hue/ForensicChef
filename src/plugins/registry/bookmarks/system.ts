@@ -51,6 +51,7 @@ function mountedMap(ctx: BookmarkCtx): Map<string, string[]> {
 
 const usbstor: BookmarkDef = {
   id: 'system.usbstor',
+  section: 'Devices',
   group: 'SYSTEM',
   label: 'USB storage (USBSTOR)',
   description: 'USB mass-storage devices with first install, last connected and last removed times.',
@@ -112,6 +113,7 @@ const usbstor: BookmarkDef = {
 
 const usb: BookmarkDef = {
   id: 'system.usb',
+  section: 'Devices',
   group: 'SYSTEM',
   label: 'USB devices',
   description: 'All USB devices (Enum\\USB) by vendor and product ID.',
@@ -167,6 +169,7 @@ const usb: BookmarkDef = {
 
 const mountedDevices: BookmarkDef = {
   id: 'system.mounteddevices',
+  section: 'Devices',
   group: 'SYSTEM',
   label: 'MountedDevices',
   description: 'Drive letters and volume GUIDs mapped to disks and devices.',
@@ -193,6 +196,7 @@ const mountedDevices: BookmarkDef = {
 
 const computerName: BookmarkDef = {
   id: 'system.computername',
+  section: 'System information',
   group: 'SYSTEM',
   label: 'Computer name',
   description: 'The computer name and TCP/IP host name.',
@@ -220,6 +224,7 @@ const computerName: BookmarkDef = {
 
 const timeZone: BookmarkDef = {
   id: 'system.timezone',
+  section: 'System information',
   group: 'SYSTEM',
   label: 'Time zone',
   description: 'The configured time zone and its offsets from UTC.',
@@ -255,6 +260,7 @@ const timeZone: BookmarkDef = {
 
 const network: BookmarkDef = {
   id: 'system.network',
+  section: 'Network',
   group: 'SYSTEM',
   label: 'Network interfaces',
   description: 'TCP/IP settings per network interface, including DHCP leases.',

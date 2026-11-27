@@ -5,7 +5,7 @@ import { filetimeFromBytes, filetimeToString } from '../../../core/time';
 import type { RegKey } from '../hive';
 import { decodeValue, regMultiString } from '../values';
 import {
-  col, lastWrite, notFound, num, qwordTime, row, splitTime, str, systemTime, table, u16, u32, utf16Strings, yesNo,
+  col, lastWrite, notFound, num, qwordTime, row, splitTime, str, systemTime, table, textDateTz, u16, u32, utf16Strings, yesNo,
   type BookmarkCtx, type BookmarkDef,
 } from './util';
 
@@ -119,6 +119,8 @@ const tasks: BookmarkDef = {
         lastWrite: lastWrite(t),
         id: t.name,
       }, 'DynamicInfo');
+      const regTz = textDateTz(r.cells.registered);
+      if (regTz) r.cellTz = { registered: regTz };
       if (hidden || !tr) r.tone = 'warn';
       const desc = str(t, 'Description');
       if (desc) r.details = [['Description', desc]];
@@ -129,7 +131,7 @@ const tasks: BookmarkDef = {
       'Scheduled tasks',
       [
         col('path', 'Task'), col('actions', 'Action', true), col('author', 'Author'), col('created', 'Created (UTC)', true), col('lastRun', 'Last run (UTC)', true),
-        col('lastSuccess', 'Last success (UTC)', true), col('result', 'Last result', true), col('state', 'State'), col('registered', 'Registration date (no time zone)'), col('inTree', 'In Tree'), col('id', 'Task ID', true),
+        col('lastSuccess', 'Last success (UTC)', true), col('result', 'Last result', true), col('state', 'State'), col('registered', 'Registration date'), col('inTree', 'In Tree'), col('id', 'Task ID', true),
       ],
       rows,
       [

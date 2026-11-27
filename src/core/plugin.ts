@@ -55,8 +55,11 @@ export interface Column {
   tz?: TimeZoneTag;
 }
 
-/** utc: stored as UTC. local: the computer's local clock. none: date text with no time zone. */
-export type TimeZoneTag = 'utc' | 'local' | 'none';
+/**
+ * utc: stored as UTC. local: the computer's local clock. none: date text
+ * with no time zone. offset: date text that carries its own UTC offset.
+ */
+export type TimeZoneTag = 'utc' | 'local' | 'none' | 'offset';
 
 /** A link from a result row to a place in an artifact's tree. */
 export interface GotoRef {
@@ -77,6 +80,8 @@ export interface Row {
   goto?: GotoRef;
   /** Visual emphasis for recovered/deleted items. */
   tone?: 'deleted' | 'warn';
+  /** Per-cell time zone tag, for text dates whose zone depends on the text itself. */
+  cellTz?: Record<string, TimeZoneTag>;
 }
 
 export interface ResultTable {

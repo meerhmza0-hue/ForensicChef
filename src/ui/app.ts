@@ -595,7 +595,8 @@ export class App {
           tr.append(h('td', {}, p.text, p.tz ? tzChip(p.tz) : null));
           continue;
         }
-        tr.append(h('td', { class: c.mono ? 'mono' : '', title: v.length > 60 ? v : undefined }, v));
+        const ctz = v ? r.cellTz?.[c.key] : undefined;
+        tr.append(h('td', { class: c.mono ? 'mono' : '', title: v.length > 60 ? v : undefined }, v, ctz ? tzChip(ctz) : null));
       }
       tbody.append(tr);
     }
@@ -623,7 +624,7 @@ export class App {
       return;
     }
     const pairs: [string, string][] = r.details || t.columns.map((c) => [c.label, r.cells[c.key] ?? '']);
-    const tzOf = new Map(t.columns.map((c) => [c.label, c.tz]));
+    const tzOf = new Map(t.columns.map((c) => [c.label, r.cellTz?.[c.key] ?? c.tz]));
     const dl = h('dl');
     for (const [k, v] of pairs) dl.append(h('dt', {}, v ? tzLabel(k, tzOf.get(k)) : splitTz(k).text), h('dd', {}, v));
     details.append(dl);

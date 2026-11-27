@@ -44,7 +44,6 @@ button, input, select { font: inherit; color: inherit; }
 .btn.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; padding: 10px 16px; }
 .btn.primary:hover { background: #388bfd; }
 .btn.small { margin-top: 8px; padding: 4px 10px; min-height: 28px; }
-.export { display: flex; gap: 6px; }
 
 /* body */
 .body { flex: 1; display: flex; min-height: 0; }

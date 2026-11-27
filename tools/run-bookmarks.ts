@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'n
 import { join } from 'node:path';
 import { registryPlugin } from '../src/plugins/registry';
 import { fromBytes, loadEvidence } from '../src/core/loader';
-import { tableToCsv } from '../src/ui/export';
+import { tableToCsv } from './csv';
 
 function arg(name: string): string {
   const i = process.argv.indexOf(`--${name}`);

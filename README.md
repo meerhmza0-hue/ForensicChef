@@ -25,8 +25,7 @@ self-contained file and works with no network connection.
   back. Parsers receive the bytes read-only.
 - Every evidence file is hashed (SHA-256) when loaded, then read again from
   disk after parsing and hashed again. The result is shown per file.
-- Exports (CSV / JSON) contain parsed results only. The JSON export records the
-  source files and their hashes.
+- The viewer has no export options: results are shown on screen only.
 
 ## Registry features
 

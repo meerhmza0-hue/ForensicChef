@@ -427,10 +427,3 @@ test('ShimCache decoder handles the Windows 7 64-bit and 8.1 formats', async () 
 function u16le(n: number) { const b = Buffer.alloc(2); b.writeUInt16LE(n); return b; }
 function u32le(n: number) { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; }
 function u64le(n: bigint) { const b = Buffer.alloc(8); b.writeBigUInt64LE(n); return b; }
-
-test('CSV export keeps values exact; the Excel-safe variant guards formulas', async () => {
-  const { tableToCsv } = await import('../src/ui/export');
-  const t: ResultTable = { title: 't', columns: [{ key: 'a', label: 'A' }], rows: [{ key: '1', cells: { a: '@%SystemRoot%\\x.dll,-200' } }, { key: '2', cells: { a: '=1+1' } }] };
-  assert.equal(tableToCsv(t), '﻿A\r\n"@%SystemRoot%\\x.dll,-200"\r\n=1+1\r\n');
-  assert.equal(tableToCsv(t, true), '﻿A\r\n"\'@%SystemRoot%\\x.dll,-200"\r\n\'=1+1\r\n');
-});

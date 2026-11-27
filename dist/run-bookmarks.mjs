@@ -4232,14 +4232,13 @@ async function verifySources(art) {
   }
 }
 
-// src/ui/export.ts
-function csvCell(s, excelSafe) {
-  const v = excelSafe && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+// tools/csv.ts
+function csvCell(v) {
   return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
-function tableToCsv(t, excelSafe = false) {
-  const lines = [t.columns.map((c) => csvCell(c.label, excelSafe)).join(",")];
-  for (const r of t.rows) lines.push(t.columns.map((c) => csvCell(r.cells[c.key] ?? "", excelSafe)).join(","));
+function tableToCsv(t) {
+  const lines = [t.columns.map((c) => csvCell(c.label)).join(",")];
+  for (const r of t.rows) lines.push(t.columns.map((c) => csvCell(r.cells[c.key] ?? "")).join(","));
   return "\uFEFF" + lines.join("\r\n") + "\r\n";
 }
 

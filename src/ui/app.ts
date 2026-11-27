@@ -2,7 +2,6 @@ import type { ArtifactPlugin, Bookmark, EvidenceFile, GotoRef, OpenedArtifact, R
 import { fromFile, loadEvidence } from '../core/loader';
 import { clear, h, icon } from './dom';
 import { hexDump } from './hexdump';
-import { download, safeFileName, tableToCsv, tableToJson } from './export';
 
 const MAX_ROWS = 5000;
 const CATEGORIES = ['SAM', 'SOFTWARE', 'SYSTEM', 'NTUSER', 'Other'];
@@ -48,7 +47,6 @@ export class App {
   private fileInput!: HTMLInputElement;
   private folderInput!: HTMLInputElement;
   private busy!: HTMLElement;
-  private exportBtns!: HTMLElement;
 
   constructor(root: HTMLElement, plugins: ArtifactPlugin[]) {
     this.root = root;
@@ -76,14 +74,6 @@ export class App {
       searchInput,
     );
 
-    this.exportBtns = h(
-      'div',
-      { class: 'export' },
-      h('button', { type: 'button', class: 'btn', title: 'Export the table on screen as CSV, values exactly as parsed', onclick: () => this.export('csv') }, icon('download'), 'CSV'),
-      h('button', { type: 'button', class: 'btn', title: 'CSV for opening in Excel: values starting with = + - @ get a leading apostrophe so they cannot run as formulas', onclick: () => this.export('csv-excel') }, icon('download'), 'CSV for Excel'),
-      h('button', { type: 'button', class: 'btn', title: 'Export the table on screen as JSON, with source hashes', onclick: () => this.export('json') }, icon('download'), 'JSON'),
-    );
-
     const header = h(
       'header',
       { class: 'top' },
@@ -93,7 +83,6 @@ export class App {
       searchForm,
       h('button', { type: 'button', class: 'btn', onclick: () => this.fileInput.click() }, icon('file'), 'Open files'),
       h('button', { type: 'button', class: 'btn', onclick: () => this.folderInput.click() }, icon('folder'), 'Open folder'),
-      this.exportBtns,
     );
 
     this.evidenceList = h('div', { class: 'evidence' });
@@ -671,21 +660,6 @@ export class App {
     }
   }
 
-  // ---------- export ----------
-
-  private export(kind: 'csv' | 'csv-excel' | 'json') {
-    const t = this.current.table;
-    if (!t || !t.rows.length) {
-      this.toast('Nothing to export yet. Open a key, bookmark or search first.', 'warn');
-      return;
-    }
-    const view: ResultTable = { ...t, rows: this.visibleRows(t) };
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const base = safeFileName(`ForensicChef_${this.current.art?.title || 'search'}_${t.title}_${stamp}`);
-    if (kind === 'csv') download(`${base}.csv`, tableToCsv(view), 'text/csv;charset=utf-8');
-    else if (kind === 'csv-excel') download(`${base}_excel-safe.csv`, tableToCsv(view, true), 'text/csv;charset=utf-8');
-    else download(`${base}.json`, tableToJson(view, this.current.art), 'application/json');
-  }
 }
 
 /** Walk a dropped folder recursively. */

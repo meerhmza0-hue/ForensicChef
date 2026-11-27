@@ -35,12 +35,11 @@ export function clear(el: Element) {
 }
 
 /** Inline SVG icon (stroke), built with DOM APIs. */
-export function icon(name: 'folder' | 'file' | 'search' | 'download' | 'shield' | 'bookmark' | 'chevron' | 'trash' | 'info'): SVGSVGElement {
+export function icon(name: 'folder' | 'file' | 'search' | 'shield' | 'bookmark' | 'chevron' | 'trash' | 'info'): SVGSVGElement {
   const paths: Record<string, string[]> = {
     folder: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
     file: ['M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z', 'M14 3v6h6'],
     search: ['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', 'M21 21l-5-5'],
-    download: ['M12 4v11', 'M7 10l5 5 5-5', 'M5 20h14'],
     shield: ['M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'],
     bookmark: ['M6 3h12v18l-6-4-6 4z'],
     chevron: ['M9 6l6 6-6 6'],

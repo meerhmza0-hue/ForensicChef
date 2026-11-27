@@ -88,7 +88,7 @@ button, input, select { font: inherit; color: inherit; }
 .bm-list { list-style: none; margin: 0; padding: 0; }
 .bm { width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: 5px 10px; cursor: pointer; }
 .bm:hover { background: var(--panel-2); }
-.bm.selected { background: var(--sel); color: #fff; box-shadow: inset 3px 0 0 var(--hive, var(--accent)); }
+.bm.selected { background: var(--sel); color: #fff; }
 
 /* hive type toggles */
 .cat-toggles { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 6px 4px; }

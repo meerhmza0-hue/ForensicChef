@@ -35,7 +35,8 @@
   --gray: #c3ccd6; --gray-t: #22272e;
   --orange: #ff9b6a; --orange-t: #33201a;
   --mono: ui-monospace, 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
-  --sans: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'SF Pro Text', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --heading: #c9d1d9;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
@@ -63,6 +64,7 @@
   --shadow: 0 6px 20px rgba(16,24,40,.12);
   --ok-bg: #eaf7ee;
   --ok-line: #c6e9d1;
+  --heading: #32383f;
   --h0: #0969da; --h1: #bc4c00; --h2: #1a7f37; --h3: #8250df; --h4: #9a6700; --h5: #bf3989; --h6: #1b7c83; --h7: #4b7a2c;
   --blue: #1f6feb; --blue-t: #e7f0fe;
   --amber: #9a5b00; --amber-t: #fdf1de;
@@ -78,7 +80,7 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { background: var(--bg); color: var(--text); font: 13px/1.45 var(--sans); }
+body { background: var(--bg); color: var(--text); font: 13px/1.5 var(--sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 #app { height: 100%; display: flex; flex-direction: column; }
 button, input, select { font: inherit; color: inherit; }
 .hidden { display: none !important; }
@@ -151,7 +153,8 @@ button, input, select { font: inherit; color: inherit; }
 .bm-group { margin: 0 2px 8px; border-left: 3px solid var(--hive, var(--line)); border-radius: 2px; padding-left: 4px; }
 .bm-head { display: flex; align-items: center; gap: 6px; color: var(--text); font-weight: 600; font-size: 12px; padding: 4px 6px; }
 .bm-list { list-style: none; margin: 0 0 4px; padding: 0; }
-.bm-section { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; padding: 6px 10px 2px; }
+.bm-section { color: var(--heading); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; padding: 10px 10px 3px; }
+.bm-list + .bm-section { margin-top: 2px; }
 .bm { width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: 5px 10px; cursor: pointer; }
 .bm:hover { background: var(--panel-2); }
 .bm.selected { background: var(--sel); color: var(--sel-text); }

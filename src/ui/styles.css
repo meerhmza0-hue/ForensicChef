@@ -74,6 +74,16 @@ button, input, select { font: inherit; color: inherit; }
 .bm:hover { background: var(--panel-2); }
 .bm.selected { background: var(--sel); color: #fff; }
 
+/* hive type toggles */
+.cat-toggles { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 6px 4px; }
+.cat { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; font-weight: 600; }
+.cat .dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; }
+.cat .n { font-weight: 400; color: var(--muted); }
+.cat.on { background: var(--sel); border-color: var(--accent); color: #fff; }
+.cat.on .dot { background: var(--accent); border-color: var(--accent); }
+.cat:disabled { opacity: .45; cursor: default; }
+.cat:not(:disabled):hover { border-color: var(--accent); }
+
 /* content */
 .content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pathbar { padding: 10px 16px 6px; border-bottom: 1px solid var(--line); }

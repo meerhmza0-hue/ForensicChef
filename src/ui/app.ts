@@ -5,6 +5,7 @@ import { hexDump } from './hexdump';
 import { download, safeFileName, tableToCsv, tableToJson } from './export';
 
 const MAX_ROWS = 5000;
+const CATEGORIES = ['SAM', 'SOFTWARE', 'SYSTEM', 'NTUSER', 'Other'];
 
 type ViewKind = 'overview' | 'node' | 'bookmark' | 'search' | 'welcome';
 
@@ -26,6 +27,8 @@ export class App {
   private selectedRowKey?: string;
   private sort: { key: string; dir: 1 | -1 } | null = null;
   private filter = '';
+  private hiddenCats = new Set<string>();
+  private toggleBar!: HTMLElement;
 
   // elements
   private root: HTMLElement;
@@ -87,9 +90,12 @@ export class App {
 
     this.evidenceList = h('div', { class: 'evidence' });
     this.bookmarkList = h('div', { class: 'bookmarks' });
+    this.toggleBar = h('div', { class: 'cat-toggles', role: 'group', 'aria-label': 'Show hive types' });
     this.side = h(
       'nav',
       { class: 'side', 'aria-label': 'Evidence' },
+      h('h2', {}, 'Hive types'),
+      this.toggleBar,
       h('h2', {}, 'Loaded hives'),
       this.evidenceList,
       h('h2', {}, icon('bookmark'), 'Bookmarks'),
@@ -172,7 +178,36 @@ export class App {
 
   // ---------- side bar ----------
 
+  private visibleArtifacts(): OpenedArtifact[] {
+    return this.artifacts.filter((a) => !this.hiddenCats.has(a.category || 'Other'));
+  }
+
+  private renderToggles() {
+    clear(this.toggleBar);
+    for (const cat of CATEGORIES) {
+      const n = this.artifacts.filter((a) => (a.category || 'Other') === cat).length;
+      const on = !this.hiddenCats.has(cat);
+      this.toggleBar.append(
+        h('button', {
+          type: 'button',
+          class: `cat${on ? ' on' : ''}`,
+          'aria-pressed': String(on),
+          disabled: n === 0,
+          title: n ? `${on ? 'Hide' : 'Show'} ${cat} hives` : `No ${cat} hives loaded`,
+          onclick: () => {
+            if (on) this.hiddenCats.add(cat);
+            else this.hiddenCats.delete(cat);
+            const art = this.current.art;
+            if (art && this.hiddenCats.has(art.category || 'Other')) this.show('welcome', undefined, undefined);
+            this.renderSide();
+          },
+        }, h('span', { class: 'dot' }), cat === 'NTUSER' ? 'NTUSER' : cat, h('span', { class: 'n' }, `${n}`)),
+      );
+    }
+  }
+
   private renderSide() {
+    this.renderToggles();
     clear(this.evidenceList);
     clear(this.bookmarkList);
     if (!this.artifacts.length) {
@@ -180,7 +215,9 @@ export class App {
       this.bookmarkList.append(h('p', { class: 'muted' }, 'Bookmarks appear for SAM, SYSTEM, SOFTWARE and NTUSER.DAT.'));
       return;
     }
-    for (const art of this.artifacts) {
+    const shown = this.visibleArtifacts();
+    if (!shown.length) this.evidenceList.append(h('p', { class: 'muted' }, 'All loaded hive types are hidden. Switch a type on above.'));
+    for (const art of shown) {
       const map = new Map<string, TreeEntry>();
       this.treeEls.set(art.id, map);
       const ul = h('ul', { class: 'tree', role: 'tree' });
@@ -333,7 +370,7 @@ export class App {
     }
     const rows: Row[] = [];
     let i = 0;
-    for (const art of this.artifacts) {
+    for (const art of this.visibleArtifacts()) {
       for (const hit of art.search(q, 500)) {
         rows.push({ key: String(i++), cells: { hive: art.title, where: hit.where, match: hit.match }, goto: hit.goto });
       }
@@ -341,7 +378,7 @@ export class App {
     this.show('search', undefined, {
       title: `Search: "${q}"`,
       subtitle: `${rows.length} result${rows.length === 1 ? '' : 's'}${rows.length >= 500 ? ' (first 500 per hive)' : ''}`,
-      notes: ['Searches key names, value names and string data. Click a result to open it in the tree.'],
+      notes: ['Searches key names, value names and string data in the hive types switched on. Click a result to open it in the tree.'],
       columns: [
         { key: 'hive', label: 'Hive' },
         { key: 'where', label: 'Location', mono: true },

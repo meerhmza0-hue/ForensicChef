@@ -120,6 +120,8 @@ export interface OpenedArtifact {
   pluginId: string;
   title: string;
   subtitle: string;
+  /** Group used by the sidebar toggles, e.g. "SYSTEM" or "Other". */
+  category?: string;
   sources: SourceRecord[];
   /** Root nodes of the browsable tree. */
   roots(): TreeNode[];

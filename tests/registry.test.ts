@@ -254,3 +254,8 @@ test('search finds keys, value names and string data', async () => {
   assert.ok(art.search('vendor', 50).some((h) => h.match === 'Key name'));
   assert.ok(art.search('app.exe', 50).some((h) => h.where.endsWith('\\Path')));
 });
+
+test('each hive gets a category for the sidebar toggles', async () => {
+  const arts = await openAll(['SAM', 'SOFTWARE', 'SYSTEM', 'NTUSER.DAT', 'clean.hiv']);
+  assert.deepEqual(arts.map((a) => a.category), ['SAM', 'SOFTWARE', 'SYSTEM', 'NTUSER', 'Other']);
+});

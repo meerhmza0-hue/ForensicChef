@@ -16,12 +16,12 @@ export const TZ_TEXT: Record<TimeZoneTag, { tag: string; title: string; legend: 
   local: {
     tag: 'LOCAL',
     title: "NOT UTC. The computer's own local clock when it was written. Shown unchanged.",
-    legend: "LOCAL: NOT UTC. The computer's local clock when it was written. Check the Time zone bookmark in SYSTEM before comparing with UTC times.",
+    legend: 'LOCAL: stored by Windows as local time and shown unchanged.',
   },
   none: {
     tag: 'NO TZ',
     title: 'Date text written by a program, with no time zone. Shown unchanged.',
-    legend: 'NO TZ: date text written by an installer or program. It carries no time zone, so it cannot be placed exactly on a UTC timeline.',
+    legend: 'NO TZ: stored by the program as date text with no time zone and shown unchanged.',
   },
 };
 
@@ -73,12 +73,11 @@ export function tablesZones(t: ResultTable): Set<TimeZoneTag> {
 /** The notice shown above a table that has times in it. */
 export function tzBanner(zones: Set<TimeZoneTag>): HTMLElement | null {
   if (!zones.size) return null;
-  const warn = zones.has('local') || zones.has('none');
   const items: HTMLElement[] = [];
   for (const z of ['utc', 'local', 'none'] as TimeZoneTag[]) {
     if (zones.has(z)) items.push(h('li', {}, tzChip(z), ' ', TZ_TEXT[z].legend.replace(/^[^:]+:\s*/, '')));
   }
-  return h('div', { class: `tzbar${warn ? ' warn' : ''}`, role: 'note', 'aria-label': 'Time zones in this view' },
-    h('strong', {}, warn ? 'Not every time in this view is UTC. Times are shown as stored and never converted.' : 'Times are shown as stored and never converted.'),
+  return h('div', { class: 'tzbar', role: 'note', 'aria-label': 'Time zones in this view' },
+    h('strong', {}, 'Times are shown as stored and never converted.'),
     h('ul', {}, items));
 }

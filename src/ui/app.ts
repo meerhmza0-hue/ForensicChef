@@ -30,8 +30,9 @@ export class App {
   private sort: { key: string; dir: 1 | -1 } | null = null;
   private filter = '';
   private hiddenCats = new Set<string>();
-  private collapsedArts = new Set<string>();
-  private bookmarksCollapsed = false;
+  /** Hive sections the examiner has opened. All start closed. */
+  private openArts = new Set<string>();
+  private bookmarksCollapsed = true;
   private bookmarkHead!: HTMLButtonElement;
   private toggleBar!: HTMLElement;
 
@@ -106,7 +107,7 @@ export class App {
       (this.bookmarkHead = h('button', {
         type: 'button',
         class: 'sec-head',
-        'aria-expanded': 'true',
+        'aria-expanded': 'false',
         onclick: () => {
           this.bookmarksCollapsed = !this.bookmarksCollapsed;
           this.applyBookmarkCollapse();
@@ -237,35 +238,28 @@ export class App {
       const color = this.colorOf(art);
       const map = new Map<string, TreeEntry>();
       this.treeEls.set(art.id, map);
-      const collapsed = this.collapsedArts.has(art.id);
+      const collapsed = !this.openArts.has(art.id);
       const ul = h('ul', { class: 'tree', role: 'tree' });
       for (const n of art.roots()) ul.append(this.treeItem(art, n, 0, map));
-      const files = h(
-        'ul',
-        { class: 'files' },
-        art.sources.map((src) =>
-          h('li', {}, h('button', { type: 'button', class: 'file', title: `${src.role}: ${src.file.path} (click for hashes)`, onclick: () => this.showOverview(art) },
-            h('span', { class: 'fpath' }, src.file.path),
-            src.role !== 'Hive' ? h('span', { class: 'frole' }, roleTag(src.role)) : null)),
-        ),
-      );
-      const body = h('div', { class: `art-body${collapsed ? ' hidden' : ''}` }, files, ul);
+      const body = h('div', { class: `art-body${collapsed ? ' hidden' : ''}` }, ul);
       const head = h(
         'button',
-        { type: 'button', class: 'art-head', 'aria-expanded': String(!collapsed), title: collapsed ? 'Expand' : 'Collapse' },
+        { type: 'button', class: 'art-head', 'aria-expanded': String(!collapsed), title: art.sources.map((x) => x.file.path).join('\n') },
         h('span', { class: `chev${collapsed ? '' : ' open'}` }, icon('chevron')),
         h('span', { class: 'swatch', 'aria-hidden': 'true' }),
         h('span', { class: 'art-title' }, art.title),
       );
       head.addEventListener('click', () => {
-        const now = !this.collapsedArts.has(art.id);
-        if (now) this.collapsedArts.add(art.id);
-        else this.collapsedArts.delete(art.id);
-        body.classList.toggle('hidden', now);
-        head.setAttribute('aria-expanded', String(!now));
-        head.querySelector('.chev')!.classList.toggle('open', !now);
+        const open = !this.openArts.has(art.id);
+        if (open) this.openArts.add(art.id);
+        else this.openArts.delete(art.id);
+        body.classList.toggle('hidden', !open);
+        head.setAttribute('aria-expanded', String(open));
+        head.querySelector('.chev')!.classList.toggle('open', open);
       });
-      const section = h('div', { class: 'art', 'data-art': art.id }, head, body);
+      const info = h('button', { type: 'button', class: 'art-info', title: 'Files, hashes and hive details', 'aria-label': `Files and hashes for ${art.title}`, onclick: () => this.showOverview(art) }, icon('info'));
+      const headRow = h('div', { class: 'art-row' }, head, info);
+      const section = h('div', { class: 'art', 'data-art': art.id }, headRow, body);
       section.style.setProperty('--hive', color);
       this.evidenceList.append(section);
 
@@ -301,8 +295,8 @@ export class App {
 
   /** Make sure a hive's section is open (used when jumping to a key). */
   private expandArt(art: OpenedArtifact) {
-    if (!this.collapsedArts.has(art.id)) return;
-    this.collapsedArts.delete(art.id);
+    if (this.openArts.has(art.id)) return;
+    this.openArts.add(art.id);
     const sec = this.side.querySelector(`[data-art="${art.id}"]`);
     sec?.querySelector('.art-body')?.classList.remove('hidden');
     sec?.querySelector('.art-head')?.setAttribute('aria-expanded', 'true');
@@ -353,7 +347,7 @@ export class App {
     const c = this.current;
     if (!c.art) return;
     if (c.kind === 'node' && c.key) this.treeEls.get(c.art.id)?.get(c.key)?.row.classList.add('selected');
-    if (c.kind === 'overview') this.side.querySelectorAll(`[data-art="${c.art.id}"] .file`).forEach((x) => x.classList.add('selected'));
+    if (c.kind === 'overview') this.side.querySelector(`[data-art="${c.art.id}"] .art-info`)?.classList.add('selected');
     if (c.kind === 'bookmark') this.side.querySelector(`[data-bm="${c.art.id}:${c.key}"]`)?.classList.add('selected');
   }
 
@@ -697,8 +691,3 @@ async function collectEntry(entry: FileSystemEntry, prefix: string, out: Evidenc
   }
 }
 
-function roleTag(role: string): string {
-  if (/sav/i.test(role)) return 'setup backup';
-  if (/log/i.test(role)) return 'log';
-  return role.toLowerCase();
-}

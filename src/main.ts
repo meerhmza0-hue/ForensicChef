@@ -3,6 +3,7 @@ import { Shell } from './ui/shell';
 import { initTheme } from './ui/theme';
 import { UPCOMING } from './ui/upcoming';
 import { registryPlugin } from './plugins/registry';
+import { srumPlugin } from './plugins/srum';
 import type { ArtifactPlugin } from './core/plugin';
 
 /**
@@ -11,7 +12,7 @@ import type { ArtifactPlugin } from './core/plugin';
  * route and home page card), add it here, and drop its entry from
  * src/ui/upcoming.ts. The core needs no changes.
  */
-const PLUGINS: ArtifactPlugin[] = [registryPlugin];
+const PLUGINS: ArtifactPlugin[] = [registryPlugin, srumPlugin];
 
 initTheme();
 new Shell(document.getElementById('app')!, PLUGINS, UPCOMING);

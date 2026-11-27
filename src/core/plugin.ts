@@ -186,6 +186,11 @@ export interface ArtifactPlugin {
   route: string;
   card: ToolCard;
   /**
+   * Tool page layout. 'explorer' (default): tree, table, decoded and hex
+   * panes. 'by-app': app list first, used by SRUM.
+   */
+  layout?: 'explorer' | 'by-app';
+  /**
    * Look at the batch and claim the files this plugin can open. Claimed
    * files are removed from the batch before the next plugin looks.
    */

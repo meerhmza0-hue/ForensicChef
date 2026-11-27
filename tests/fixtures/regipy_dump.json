@@ -709,9 +709,41 @@
    ]
   },
   {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tasks\\{TASK-2}",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "DynamicInfo",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "Path",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
    "path": "Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tasks",
    "ts": "2022-06-18 04:26:40",
    "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tree\\Backup",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Id",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "Index",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "SD",
+     "type": "REG_BINARY"
+    }
+   ]
   },
   {
    "path": "Microsoft\\Windows NT\\CurrentVersion\\Schedule\\TaskCache\\Tree\\Updater",

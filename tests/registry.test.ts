@@ -323,7 +323,12 @@ test('Tier A SYSTEM bookmarks', async () => {
 
 test('Tier A SOFTWARE bookmarks', async () => {
   const [art] = await openAll(['SOFTWARE']);
-  const t = bookmark(art, 'software.tasks').rows[0];
+  const tasks = bookmark(art, 'software.tasks').rows;
+  assert.equal(tasks.length, 2);
+  // \Backup has an SD, so this hive writes SDs and \Updater without one is hidden.
+  assert.equal(tasks.find((r) => r.cells.path === '\\Backup')!.cells.inTree, 'Yes');
+  assert.equal(tasks.find((r) => r.cells.path === '\\Backup')!.cells.state, 'Disabled');
+  const t = tasks.find((r) => r.cells.path === '\\Updater')!;
   assert.equal(t.cells.path, '\\Updater');
   assert.equal(t.cells.actions, 'C:\\Windows\\Temp\\beacon.exe -silent');
   assert.equal(t.cells.created, '2022-06-18 04:26:40.0000000');

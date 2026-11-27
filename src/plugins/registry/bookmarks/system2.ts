@@ -52,7 +52,8 @@ const shimcache: BookmarkDef = {
     if (!found) return notFound('AppCompatCache', `${currentControlSet(ctx.hive)}\\Control\\Session Manager\\AppCompatCache`);
     notes.push(
       'Position 0 is the most recent entry. The time is the file\'s last-modified time from the file system, not when it ran.',
-      'On Windows 10 and 11 an entry does not prove the program ran. "Executed" is only recorded by Windows 7 and 8.',
+      '"Executed" is the insert flag kept by Vista, 7 and 8.x caches (Eric\'s AppCompatCacheParser shows NA for Vista). Windows 10 and 11 do not record it, and there an entry does not prove the program ran.',
+      'The NT prefix \\??\\ is removed from paths, as in AppCompatCacheParser.',
       'The cache is written to the registry at shutdown, so entries from the last session may be missing.',
     );
     return table(

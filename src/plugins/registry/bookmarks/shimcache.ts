@@ -26,7 +26,8 @@ export interface ShimResult {
 
 function str16(d: Uint8Array, o: number, len: number): string {
   if (o < 0 || o + len > d.length) return '';
-  return utf16(d.subarray(o, o + len)).replace(/\u0000+$/, '');
+  // The NT "\??\" prefix is dropped, as AppCompatCacheParser does.
+  return utf16(d.subarray(o, o + len)).replace(/\u0000+$/, '').replace(/^\\\?\?\\/, '');
 }
 
 function ft(d: Uint8Array, o: number): string {

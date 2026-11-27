@@ -1574,7 +1574,7 @@ var SYSTEM_BOOKMARKS = [usbstor, usb, mountedDevices, computerName, timeZone, ne
 // src/plugins/registry/bookmarks/shimcache.ts
 function str16(d, o, len) {
   if (o < 0 || o + len > d.length) return "";
-  return utf16(d.subarray(o, o + len)).replace(/\u0000+$/, "");
+  return utf16(d.subarray(o, o + len)).replace(/\u0000+$/, "").replace(/^\\\?\?\\/, "");
 }
 function ft(d, o) {
   return filetimeToString(filetimeFromBytes(d, o));
@@ -1707,7 +1707,8 @@ var shimcache = {
     if (!found) return notFound("AppCompatCache", `${currentControlSet(ctx.hive)}\\Control\\Session Manager\\AppCompatCache`);
     notes.push(
       "Position 0 is the most recent entry. The time is the file's last-modified time from the file system, not when it ran.",
-      'On Windows 10 and 11 an entry does not prove the program ran. "Executed" is only recorded by Windows 7 and 8.',
+      `"Executed" is the insert flag kept by Vista, 7 and 8.x caches (Eric's AppCompatCacheParser shows NA for Vista). Windows 10 and 11 do not record it, and there an entry does not prove the program ran.`,
+      "The NT prefix \\??\\ is removed from paths, as in AppCompatCacheParser.",
       "The cache is written to the registry at shutdown, so entries from the last session may be missing."
     );
     return table(
@@ -2472,6 +2473,7 @@ var tasks = {
     };
     const tree = ctx.hive.get(`${base}\\Tree`);
     if (tree) walk2(tree);
+    const writesSd = [...treeById.values()].some((k) => !!k.value("SD"));
     const rows = [];
     for (const t of tk.subkeys()) {
       const dyn = t.value("DynamicInfo");
@@ -2479,7 +2481,7 @@ var tasks = {
       const actions = t.value("Actions");
       const tr = treeById.get(t.name.toUpperCase());
       const hasSd = !!tr?.value("SD");
-      const hidden = tr ? !hasSd || num(tr, "Index") === 0 : false;
+      const hidden = tr ? num(tr, "Index") === 0 || writesSd && !hasSd : false;
       const r = row(ctx, t, `${t.offset}`, {
         path: str(t, "Path") || (tr ? tr.path.slice(tr.path.toLowerCase().indexOf("\\tree") + 5) : ""),
         actions: actions ? parseTaskActions(actions.data()).join(" | ") : "",
@@ -2517,7 +2519,7 @@ var tasks = {
       ],
       rows,
       [
-        'Times come from DynamicInfo. "Hidden" means the Tree entry has no security descriptor or Index 0, which hides the task from Task Scheduler (a known attacker trick). "No" means the task has no Tree entry.',
+        'Times come from DynamicInfo. "Hidden" means the Tree entry has Index 0, or has no security descriptor while other tasks in this hive do; either hides the task from Task Scheduler (a known attacker trick). Vista/2008 never stores a security descriptor, so only Index 0 counts there. "No" means the task has no Tree entry.',
         "The task XML files in C:\\Windows\\System32\\Tasks hold the full definition."
       ],
       `${base}\\Tasks`
@@ -2655,7 +2657,7 @@ var networkList = {
         managed: yesNo(num(p, "Managed")),
         firstConnected: created ? systemTime(created) : "",
         lastConnected: last ? systemTime(last) : "",
-        gateway: gw && gw.length >= 6 ? Array.from(gw.subarray(0, 6), (b) => b.toString(16).padStart(2, "0").toUpperCase()).join(":") : "",
+        gateway: gw && gw.length ? Array.from(gw, (b) => b.toString(16).padStart(2, "0").toUpperCase()).join(":") : "",
         dns: str(sig, "DnsSuffix"),
         guid: p.name
       }, "DateLastConnected");

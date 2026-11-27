@@ -404,7 +404,7 @@ def build_ntuser():
 
 def build_system():
     b = Builder(hbin_pages=10)
-    shim = shim_win10([('C:\\Tools\\mimikatz.exe', FT + 70000000), ('C:\\Windows\\notepad.exe', FT)])
+    shim = shim_win10([('\\??\\C:\\Tools\\mimikatz.exe', FT + 70000000), ('C:\\Windows\\notepad.exe', FT)])
     ftb = struct.pack('<Q', FT)
     props = ('Properties', [], [('{83da6326-97a6-4088-9453-a1923f573b29}', [], [
         ('0064', [('', 0xFFFF0010, ftb)], []),
@@ -514,8 +514,14 @@ def build_software():
                     ], [])])]),
                 ]),
                 ('Schedule', [], [('TaskCache', [], [
-                    ('Tasks', [], [('{TASK-1}', [('Path', 1, sz('\\Updater')), ('Actions', 3, acts), ('DynamicInfo', 3, dyn), ('Author', 1, sz('CORP\\admin'))], [])]),
-                    ('Tree', [], [('Updater', [('Id', 1, sz('{TASK-1}')), ('Index', 4, dw(3))], [])]),
+                    ('Tasks', [], [
+                        ('{TASK-1}', [('Path', 1, sz('\\Updater')), ('Actions', 3, acts), ('DynamicInfo', 3, dyn), ('Author', 1, sz('CORP\\admin'))], []),
+                        ('{TASK-2}', [('Path', 1, sz('\\Backup')), ('DynamicInfo', 3, dw(3) + qw(FT) + qw(0) + dw(1) + dw(0) + qw(0))], []),
+                    ]),
+                    ('Tree', [], [
+                        ('Backup', [('Id', 1, sz('{TASK-2}')), ('Index', 4, dw(3)), ('SD', 3, b'\x01\x00\x04\x80')], []),
+                        ('Updater', [('Id', 1, sz('{TASK-1}')), ('Index', 4, dw(3))], []),
+                    ]),
                 ])]),
             ])]),
         ]),

@@ -6,6 +6,8 @@ import { download, safeFileName, tableToCsv, tableToJson } from './export';
 
 const MAX_ROWS = 5000;
 const CATEGORIES = ['SAM', 'SOFTWARE', 'SYSTEM', 'NTUSER', 'Other'];
+/** Hive colours: readable on the dark theme, differing in lightness as well as hue. */
+const HIVE_COLORS = ['#58A6FF', '#F0883E', '#3FB950', '#D2A8FF', '#E3B341', '#FF7B9C', '#56D4DD', '#A5D6A7'];
 
 type ViewKind = 'overview' | 'node' | 'bookmark' | 'search' | 'welcome';
 
@@ -28,6 +30,9 @@ export class App {
   private sort: { key: string; dir: 1 | -1 } | null = null;
   private filter = '';
   private hiddenCats = new Set<string>();
+  private collapsedArts = new Set<string>();
+  private bookmarksCollapsed = false;
+  private bookmarkHead!: HTMLButtonElement;
   private toggleBar!: HTMLElement;
 
   // elements
@@ -98,7 +103,15 @@ export class App {
       this.toggleBar,
       h('h2', {}, 'Loaded hives'),
       this.evidenceList,
-      h('h2', {}, icon('bookmark'), 'Bookmarks'),
+      (this.bookmarkHead = h('button', {
+        type: 'button',
+        class: 'sec-head',
+        'aria-expanded': 'true',
+        onclick: () => {
+          this.bookmarksCollapsed = !this.bookmarksCollapsed;
+          this.applyBookmarkCollapse();
+        },
+      }, h('span', { class: 'chev' }, icon('chevron')), icon('bookmark'), 'Bookmarks')),
       this.bookmarkList,
     );
     this.content = h('section', { class: 'content', 'aria-live': 'polite' });
@@ -221,18 +234,40 @@ export class App {
     const shown = this.visibleArtifacts();
     if (!shown.length) this.evidenceList.append(h('p', { class: 'muted' }, 'All loaded hive types are hidden. Switch a type on above.'));
     for (const art of shown) {
+      const color = this.colorOf(art);
       const map = new Map<string, TreeEntry>();
       this.treeEls.set(art.id, map);
+      const collapsed = this.collapsedArts.has(art.id);
       const ul = h('ul', { class: 'tree', role: 'tree' });
       for (const n of art.roots()) ul.append(this.treeItem(art, n, 0, map));
+      const files = h(
+        'ul',
+        { class: 'files' },
+        art.sources.map((src) =>
+          h('li', {}, h('button', { type: 'button', class: 'file', title: `${src.role}: ${src.file.path} (click for hashes)`, onclick: () => this.showOverview(art) },
+            h('span', { class: 'fpath' }, src.file.path),
+            src.role !== 'Hive' ? h('span', { class: 'frole' }, roleTag(src.role)) : null)),
+        ),
+      );
+      const body = h('div', { class: `art-body${collapsed ? ' hidden' : ''}` }, files, ul);
       const head = h(
         'button',
-        { type: 'button', class: 'art-head', onclick: () => this.showOverview(art), title: art.subtitle },
-        icon('file'),
+        { type: 'button', class: 'art-head', 'aria-expanded': String(!collapsed), title: collapsed ? 'Expand' : 'Collapse' },
+        h('span', { class: `chev${collapsed ? '' : ' open'}` }, icon('chevron')),
+        h('span', { class: 'swatch', 'aria-hidden': 'true' }),
         h('span', { class: 'art-title' }, art.title),
-        art.subtitle !== art.title ? h('span', { class: 'art-sub' }, art.subtitle) : null,
       );
-      this.evidenceList.append(h('div', { class: 'art', 'data-art': art.id }, head, ul));
+      head.addEventListener('click', () => {
+        const now = !this.collapsedArts.has(art.id);
+        if (now) this.collapsedArts.add(art.id);
+        else this.collapsedArts.delete(art.id);
+        body.classList.toggle('hidden', now);
+        head.setAttribute('aria-expanded', String(!now));
+        head.querySelector('.chev')!.classList.toggle('open', !now);
+      });
+      const section = h('div', { class: 'art', 'data-art': art.id }, head, body);
+      section.style.setProperty('--hive', color);
+      this.evidenceList.append(section);
 
       const bms = art.bookmarks();
       if (bms.length) {
@@ -242,13 +277,36 @@ export class App {
             h('li', {}, h('button', { type: 'button', class: 'bm', 'data-bm': `${art.id}:${b.id}`, title: b.description, onclick: () => this.showBookmark(art, b.id) }, b.label)),
           );
         }
-        this.bookmarkList.append(h('div', { class: 'bm-group' }, h('div', { class: 'bm-head' }, art.title), list));
+        const group = h('div', { class: 'bm-group' }, h('div', { class: 'bm-head' }, h('span', { class: 'swatch', 'aria-hidden': 'true' }), art.title), list);
+        group.style.setProperty('--hive', color);
+        this.bookmarkList.append(group);
       }
     }
     if (!this.bookmarkList.childElementCount) {
       this.bookmarkList.append(h('p', { class: 'muted' }, 'Bookmarks appear for SAM, SYSTEM, SOFTWARE and NTUSER.DAT.'));
     }
+    this.applyBookmarkCollapse();
     this.highlight();
+  }
+
+  private colorOf(art: OpenedArtifact): string {
+    return HIVE_COLORS[this.artifacts.indexOf(art) % HIVE_COLORS.length];
+  }
+
+  private applyBookmarkCollapse() {
+    this.bookmarkList.classList.toggle('hidden', this.bookmarksCollapsed);
+    this.bookmarkHead.setAttribute('aria-expanded', String(!this.bookmarksCollapsed));
+    this.bookmarkHead.querySelector('.chev')!.classList.toggle('open', !this.bookmarksCollapsed);
+  }
+
+  /** Make sure a hive's section is open (used when jumping to a key). */
+  private expandArt(art: OpenedArtifact) {
+    if (!this.collapsedArts.has(art.id)) return;
+    this.collapsedArts.delete(art.id);
+    const sec = this.side.querySelector(`[data-art="${art.id}"]`);
+    sec?.querySelector('.art-body')?.classList.remove('hidden');
+    sec?.querySelector('.art-head')?.setAttribute('aria-expanded', 'true');
+    sec?.querySelector('.art-head .chev')?.classList.add('open');
   }
 
   private treeItem(art: OpenedArtifact, node: TreeNode, depth: number, map: Map<string, TreeEntry>): HTMLLIElement {
@@ -295,7 +353,7 @@ export class App {
     const c = this.current;
     if (!c.art) return;
     if (c.kind === 'node' && c.key) this.treeEls.get(c.art.id)?.get(c.key)?.row.classList.add('selected');
-    if (c.kind === 'overview') this.side.querySelector(`[data-art="${c.art.id}"] .art-head`)?.classList.add('selected');
+    if (c.kind === 'overview') this.side.querySelectorAll(`[data-art="${c.art.id}"] .file`).forEach((x) => x.classList.add('selected'));
     if (c.kind === 'bookmark') this.side.querySelector(`[data-bm="${c.art.id}:${c.key}"]`)?.classList.add('selected');
   }
 
@@ -394,6 +452,7 @@ export class App {
   private goto(ref: GotoRef) {
     const art = this.artifacts.find((a) => a.id === ref.artifactId);
     if (!art) return;
+    this.expandArt(art);
     const map = this.treeEls.get(art.id)!;
     const path = art.pathTo(ref.nodeId);
     for (const id of path.slice(0, -1)) {
@@ -636,4 +695,10 @@ async function collectEntry(entry: FileSystemEntry, prefix: string, out: Evidenc
       for (const e of batch) await collectEntry(e, path, out);
     }
   }
+}
+
+function roleTag(role: string): string {
+  if (/sav/i.test(role)) return 'setup backup';
+  if (/log/i.test(role)) return 'log';
+  return role.toLowerCase();
 }

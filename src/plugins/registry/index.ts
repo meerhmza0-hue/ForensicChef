@@ -117,6 +117,10 @@ class RegistryArtifact implements OpenedArtifact {
     }
   }
 
+  get category(): string {
+    return ['SAM', 'SOFTWARE', 'SYSTEM', 'NTUSER'].includes(this.kind) ? this.kind : 'Other';
+  }
+
   get view(): HiveView {
     return this.viewsById.get(this.activeView)!;
   }

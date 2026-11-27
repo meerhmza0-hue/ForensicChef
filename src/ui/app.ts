@@ -3,6 +3,7 @@ import { fromFile, loadEvidence } from '../core/loader';
 import { clear, h, icon, pathIcon } from './dom';
 import { brandLink, networkBlocked } from './chrome';
 import { themeToggle } from './theme';
+import { hasValues, PROPERTY_COLUMN, splitTz, tablesZones, tzBanner, tzChip, tzLabel } from './tz';
 import { hexDump } from './hexdump';
 
 const MAX_ROWS = 5000;
@@ -521,13 +522,16 @@ export class App {
       this.filter = filterInput.value;
       this.renderTableOnly();
     });
+    const zones = tablesZones(t);
+    if (this.current.kind === 'node') zones.add('utc'); // key last write in the path bar
+    const banner = tzBanner(zones, this.current.kind === 'node');
     const tools = h('div', { class: 'tools' }, filterInput, h('span', { class: 'count' }, this.countText(rows.length, t.rows.length)));
 
     const tableWrap = h('div', { class: 'table-wrap' }, this.renderTable(t, rows));
     const details = h('div', { class: 'details' });
     const hexPane = h('pre', { class: 'hex', 'aria-label': 'Hex view' });
     const bottom = h('div', { class: 'bottom' }, h('div', { class: 'pane' }, h('h3', {}, 'Decoded'), details), h('div', { class: 'pane' }, h('h3', {}, 'Hex'), hexPane));
-    this.content.append(head, notes || '', tools, tableWrap, bottom);
+    this.content.append(head, notes || '', banner || '', tools, tableWrap, bottom);
     this.renderSelection(t);
     const sel = this.content.querySelector('tr.sel');
     sel?.scrollIntoView({ block: 'nearest' });
@@ -571,7 +575,7 @@ export class App {
                 this.sort = active && this.sort!.dir === 1 ? { key: c.key, dir: -1 } : active ? null : { key: c.key, dir: 1 };
                 this.renderTableOnly();
               },
-            }, c.label, active ? (this.sort!.dir === 1 ? ' ▲' : ' ▼') : ''),
+            }, hasValues(t, c.key) ? tzLabel(c.label, c.tz) : splitTz(c.label).text, active ? (this.sort!.dir === 1 ? ' ▲' : ' ▼') : ''),
           );
         }),
       ),
@@ -586,6 +590,11 @@ export class App {
       });
       for (const c of t.columns) {
         const v = r.cells[c.key] ?? '';
+        if (c.key === PROPERTY_COLUMN) {
+          const p = splitTz(v);
+          tr.append(h('td', {}, p.text, p.tz ? tzChip(p.tz) : null));
+          continue;
+        }
         tr.append(h('td', { class: c.mono ? 'mono' : '', title: v.length > 60 ? v : undefined }, v));
       }
       tbody.append(tr);
@@ -614,8 +623,9 @@ export class App {
       return;
     }
     const pairs: [string, string][] = r.details || t.columns.map((c) => [c.label, r.cells[c.key] ?? '']);
+    const tzOf = new Map(t.columns.map((c) => [c.label, c.tz]));
     const dl = h('dl');
-    for (const [k, v] of pairs) dl.append(h('dt', {}, k), h('dd', {}, v));
+    for (const [k, v] of pairs) dl.append(h('dt', {}, v ? tzLabel(k, tzOf.get(k)) : splitTz(k).text), h('dd', {}, v));
     details.append(dl);
     if (r.goto && this.current.kind !== 'node') {
       const ref = r.goto;

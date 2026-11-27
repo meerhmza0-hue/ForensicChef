@@ -1987,7 +1987,7 @@ var adapters = {
         col("description", "Description"),
         col("provider", "Provider"),
         col("version", "Driver version"),
-        col("date", "Driver date"),
+        col("date", "Driver date (no time zone)"),
         col("guid", "NetCfgInstanceId", true),
         col("component", "Component ID", true),
         col("mac", "MAC set by hand", true),
@@ -2308,14 +2308,14 @@ var installed = {
         { key: "name", label: "Name" },
         { key: "version", label: "Version" },
         { key: "publisher", label: "Publisher" },
-        { key: "installDate", label: "Install date" },
+        { key: "installDate", label: "Install date (no time zone)" },
         { key: "location", label: "Install location", mono: true },
         { key: "arch", label: "View" },
         { key: "keyName", label: "Key", mono: true },
         { key: "lastWrite", label: "Key last write (UTC)", mono: true }
       ],
       rows,
-      ["Install date is what the installer recorded (YYYYMMDD), and is often missing."]
+      ["Install date is the date text the installer recorded (YYYYMMDD). It has no time and no time zone, and is often missing."]
     );
   }
 };
@@ -2513,7 +2513,7 @@ var tasks = {
         col("lastSuccess", "Last success (UTC)", true),
         col("result", "Last result", true),
         col("state", "State"),
-        col("registered", "Registration date"),
+        col("registered", "Registration date (no time zone)"),
         col("inTree", "In Tree"),
         col("id", "Task ID", true)
       ],
@@ -2733,7 +2733,7 @@ var msi = {
     rows.sort((a, b) => a.cells.name.localeCompare(b.cells.name));
     return table(
       "MSI products",
-      [col("name", "Product"), col("version", "Version"), col("publisher", "Publisher"), col("installDate", "Install date"), col("source", "Install source", true), col("pkg", "Cached package", true), col("sid", "Installed for", true), col("lastWrite", "Key last write (UTC)", true)],
+      [col("name", "Product"), col("version", "Version"), col("publisher", "Publisher"), col("installDate", "Install date (no time zone)"), col("source", "Install source", true), col("pkg", "Cached package", true), col("sid", "Installed for", true), col("lastWrite", "Key last write (UTC)", true)],
       rows,
       ["Install source shows where the installer was run from (e.g. a Downloads folder or USB drive)."],
       base

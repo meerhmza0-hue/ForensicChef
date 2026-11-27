@@ -37,6 +37,10 @@
   --mono: ui-monospace, 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
   --sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'SF Pro Text', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --heading: #c9d1d9;
+  --tz-utc: #79c0ff; --tz-utc-bg: #102a45;
+  --tz-local: #1b1300; --tz-local-bg: #f0b35a;
+  --tz-none: #e6edf3; --tz-none-bg: #3a3f47;
+  --warn-bg: #2b2110; --warn-line: #6b4f1d;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
@@ -65,6 +69,10 @@
   --ok-bg: #eaf7ee;
   --ok-line: #c6e9d1;
   --heading: #32383f;
+  --tz-utc: #0550ae; --tz-utc-bg: #ddf0ff;
+  --tz-local: #3b2300; --tz-local-bg: #f5c66b;
+  --tz-none: #24292f; --tz-none-bg: #dfe3e8;
+  --warn-bg: #fff8e6; --warn-line: #e5c574;
   --h0: #0969da; --h1: #bc4c00; --h2: #1a7f37; --h3: #8250df; --h4: #9a6700; --h5: #bf3989; --h6: #1b7c83; --h7: #4b7a2c;
   --blue: #1f6feb; --blue-t: #e7f0fe;
   --amber: #9a5b00; --amber-t: #fdf1de;
@@ -168,6 +176,18 @@ button, input, select { font: inherit; color: inherit; }
 .cat.on .dot { background: var(--accent); border-color: var(--accent); }
 .cat:disabled { opacity: .45; cursor: default; }
 .cat:not(:disabled):hover { border-color: var(--accent); }
+
+/* time zone tags */
+.tz { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 4px; font: 700 10px/16px var(--sans); letter-spacing: .04em; vertical-align: 1px; white-space: nowrap; }
+.tz-utc { color: var(--tz-utc); background: var(--tz-utc-bg); }
+.tz-local { color: var(--tz-local); background: var(--tz-local-bg); }
+.tz-none { color: var(--tz-none); background: var(--tz-none-bg); border: 1px dashed var(--muted); line-height: 14px; }
+.tz-raw { color: var(--tz-none); background: var(--tz-none-bg); margin-left: 0; }
+.tzbar { margin: 8px 16px 2px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 12px; }
+.tzbar.warn { background: var(--warn-bg); border-color: var(--warn-line); }
+.tzbar strong { display: block; margin-bottom: 4px; }
+.tzbar ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; color: var(--text); }
+.tzbar li .tz { margin-left: 0; min-width: 44px; text-align: center; }
 
 /* content */
 .content { flex: 1; min-width: 0; display: flex; flex-direction: column; }

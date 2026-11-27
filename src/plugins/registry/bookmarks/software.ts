@@ -42,14 +42,14 @@ const installed: BookmarkDef = {
         { key: 'name', label: 'Name' },
         { key: 'version', label: 'Version' },
         { key: 'publisher', label: 'Publisher' },
-        { key: 'installDate', label: 'Install date' },
+        { key: 'installDate', label: 'Install date (no time zone)' },
         { key: 'location', label: 'Install location', mono: true },
         { key: 'arch', label: 'View' },
         { key: 'keyName', label: 'Key', mono: true },
         { key: 'lastWrite', label: 'Key last write (UTC)', mono: true },
       ],
       rows,
-      ['Install date is what the installer recorded (YYYYMMDD), and is often missing.'],
+      ['Install date is the date text the installer recorded (YYYYMMDD). It has no time and no time zone, and is often missing.'],
     );
   },
 };

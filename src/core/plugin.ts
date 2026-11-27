@@ -48,7 +48,15 @@ export interface Column {
   label: string;
   /** Render in a monospace font. */
   mono?: boolean;
+  /**
+   * Time zone of a time column, shown as a tag. When left out it is read
+   * from the label: "(UTC…)", "(local…)" or "(no time zone…)".
+   */
+  tz?: TimeZoneTag;
 }
+
+/** utc: stored as UTC. local: the computer's local clock. none: date text with no time zone. */
+export type TimeZoneTag = 'utc' | 'local' | 'none';
 
 /** A link from a result row to a place in an artifact's tree. */
 export interface GotoRef {

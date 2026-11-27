@@ -48,3 +48,15 @@ const html = template
 mkdirSync('dist', { recursive: true });
 writeFileSync('dist/forensicchef.html', html);
 console.log(`dist/forensicchef.html  ${(html.length / 1024).toFixed(1)} KB`);
+
+// Local comparison tool (Node, offline): dist/compare-recmd.mjs
+await build({
+  entryPoints: ['tools/compare-recmd.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node18',
+  outfile: 'dist/compare-recmd.mjs',
+  logLevel: 'error',
+});
+console.log('dist/compare-recmd.mjs');

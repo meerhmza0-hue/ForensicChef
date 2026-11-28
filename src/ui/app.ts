@@ -398,7 +398,7 @@ export class App {
           size: `${s.file.size.toLocaleString()} bytes`,
           load: s.sha256AtLoad,
           check: s.sha256AtCheck || '',
-          result: s.unchanged === undefined ? 'not checked' : s.unchanged ? 'Unchanged' : 'CHANGED',
+          result: s.unchanged === false ? 'CHANGED after parsing' : '',
         },
         tone: s.unchanged === false ? 'warn' : undefined,
       });
@@ -417,7 +417,8 @@ export class App {
         { key: 'size', label: 'Size' },
         { key: 'load', label: 'SHA-256 at load', mono: true },
         { key: 'check', label: 'SHA-256 after parse', mono: true },
-        { key: 'result', label: 'Result' },
+        // Only shown when a file changed while it was being read.
+        ...(art.sources.some((x) => x.unchanged === false) ? [{ key: 'result', label: 'Result' }] : []),
       ],
       rows: [
         ...rows,
@@ -681,7 +682,7 @@ export class App {
         const ok = art.sources.every((s) => s.unchanged);
         this.statusBar.append(
           h('span', { class: `mono ${ok ? 'ok' : 'warn'}`, title: art.sources.map((s) => `${s.file.path}: ${s.sha256AtLoad}`).join('\n') },
-            `SHA-256 ${hive.sha256AtLoad.slice(0, 16)}… · ${ok ? 'unchanged' : 'CHECK FAILED'}`),
+            `SHA-256 ${hive.sha256AtLoad.slice(0, 16)}…${ok ? '' : ' · CHECK FAILED'}`),
         );
       }
       for (const s of art.status()) this.statusBar.append(h('span', { class: s.tone || '' }, s.label));

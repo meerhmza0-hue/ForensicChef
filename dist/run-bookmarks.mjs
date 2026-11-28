@@ -341,21 +341,32 @@ var RegValue = class {
   }
 };
 var Hive = class {
+  /**
+   * @param wholeFile read hbins up to the end of the file instead of stopping
+   * where the header says the hive ends. Used only to look for leftover
+   * data past that point; the bytes are never changed.
+   */
+  constructor(bytes, wholeFile = false) {
+    this.wholeFile = wholeFile;
+    this.r = new ByteReader(bytes);
+    this.base = parseBaseBlock(this.r);
+    if (!this.base.signatureOk) throw new Error('Not a registry hive (missing "regf" signature)');
+  }
   r;
   base;
   warnings = [];
   keyCache = /* @__PURE__ */ new Map();
   valueCache = /* @__PURE__ */ new Map();
-  constructor(bytes) {
-    this.r = new ByteReader(bytes);
-    this.base = parseBaseBlock(this.r);
-    if (!this.base.signatureOk) throw new Error('Not a registry hive (missing "regf" signature)');
-  }
   warn(msg) {
     if (this.warnings.length < 500) this.warnings.push(msg);
   }
+  /** End of the hive bins the header declares (the live hive). */
+  get declaredEnd() {
+    return Math.min(this.r.length, BASE_BLOCK_SIZE + this.base.hbinsSize);
+  }
   /** End of hive bins data in the file. */
   get dataEnd() {
+    if (this.wholeFile) return this.r.length;
     return Math.min(this.r.length, BASE_BLOCK_SIZE + this.base.hbinsSize);
   }
   cell(rel) {

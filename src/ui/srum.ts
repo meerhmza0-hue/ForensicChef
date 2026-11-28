@@ -131,12 +131,10 @@ export class SrumApp {
     try {
       const { ese, software, other } = await sortFiles(files);
       const msgs: string[] = [];
-      let tone: 'ok' | 'warn' = 'ok';
       if (ese.length) {
         const res = await loadEvidence([this.plugin], [ese[0], ...software], (m, f) => this.setBusy(m, f));
         if (this.life.signal.aborted) return;
         if (res.errors.length) {
-          tone = 'warn';
           msgs.push(`Could not open ${res.errors.map((e) => `${e.file.name}: ${e.message}`).join('; ')}`);
         }
         const art = res.opened[0] as SrumArtifact | undefined;
@@ -146,30 +144,24 @@ export class SrumApp {
           this.tab = 'dashboard';
           this.cat = undefined;
           this.resetFilters();
-          msgs.push(`Opened ${art.title}: ${fmtInt(art.model.tables.reduce((n, t) => n + t.rows.length, 0))} records in ${art.model.tables.length} tables`);
           const p = art.model.pairing;
-          if (p) {
-            if (!p.matchedSids) tone = 'warn';
-            msgs.push(p.matchedSids ? `SOFTWARE paired (${p.matchedSids} user SIDs matched)` : 'SOFTWARE hive did not match this SRUM database (no shared user SIDs), so no user names were added');
-          }
+          if (p && !p.matchedSids) msgs.push('SOFTWARE hive did not match this SRUM database (no shared user SIDs), so no user names were added');
         }
         if (ese.length > 1) msgs.push(`${ese.length - 1} more database file${ese.length > 2 ? 's' : ''} skipped: open one SRUM database at a time`);
       } else if (software.length) {
         if (!this.art) {
-          tone = 'warn';
           msgs.push('Open SRUDB.dat first, or together with the SOFTWARE hive.');
         } else {
           this.setBusy('Reading SOFTWARE hive…');
           const m = await attachSoftware(this.art, software, context);
           await verifySources(this.art);
           this.extraCache.clear();
-          if (/different computer/.test(m)) tone = 'warn';
-          msgs.push(m);
+          if (/different computer/.test(m)) msgs.push(m);
         }
       }
       if (other.length) msgs.push(`${other.length} other file${other.length === 1 ? '' : 's'} skipped (not a SRUM database or SOFTWARE hive)`);
-      if (!ese.length && !software.length) tone = 'warn';
-      if (msgs.length) this.toast(msgs.join(' · '), tone);
+      // Only problems and skipped files get a pop-up; a successful open shows nothing.
+      if (msgs.length) this.toast(msgs.join(' · '), 'warn');
     } catch (e) {
       this.toast(e instanceof Error ? e.message : String(e), 'warn');
     } finally {

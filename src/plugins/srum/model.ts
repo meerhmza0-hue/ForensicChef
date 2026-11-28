@@ -147,6 +147,8 @@ export function formatValue(c: SrumColumn, v: EseValue): string {
     case 'luid': {
       if (typeof v !== 'bigint') return String(v);
       const u = BigInt.asUintN(64, v);
+      // A zero LUID names no interface, so it gets no type label.
+      if (u === 0n) return '0';
       const ifType = Number(u >> 48n);
       return `${u} (${IF_TYPES[ifType] ?? `interface type ${ifType}`})`;
     }

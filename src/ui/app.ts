@@ -1,6 +1,6 @@
 import type { ArtifactPlugin, Bookmark, EvidenceFile, GotoRef, OpenedArtifact, ResultTable, Row, TreeNode } from '../core/plugin';
 import { fromFile, loadEvidence } from '../core/loader';
-import { clear, h, icon, pathIcon } from './dom';
+import { clear, h, icon, pathIcon, showProgress } from './dom';
 import { brandLink, networkBlocked } from './chrome';
 import { themeToggle } from './theme';
 import { hasValues, PROPERTY_COLUMN, splitTz, tablesZones, tzBanner, tzChip, tzLabel } from './tz';
@@ -176,29 +176,25 @@ export class App {
   private async openEvidence(files: EvidenceFile[], how: string) {
     this.setBusy(`Reading ${files.length} file${files.length === 1 ? '' : 's'}…`);
     try {
-      const res = await loadEvidence(this.plugins, files, (m) => this.setBusy(m));
+      const res = await loadEvidence(this.plugins, files, (m, f) => this.setBusy(m, f));
       if (this.life.signal.aborted) return;
       this.artifacts.push(...res.opened);
       this.renderSide();
       if (res.opened.length) this.showOverview(res.opened[0]);
-      const parts = [`Opened ${res.opened.length} hive${res.opened.length === 1 ? '' : 's'} from ${how}`];
-      const count = (re: RegExp) => res.opened.reduce((n, a) => n + a.sources.filter((s, i) => i > 0 && re.test(s.role)).length, 0);
-      const logs = count(/log/i);
-      const related = count(/^(?!.*log)/i);
-      if (logs) parts.push(`${logs} transaction log${logs === 1 ? '' : 's'} paired`);
-      if (related) parts.push(`${related} backup${related === 1 ? '' : 's'} (.SAV) grouped with ${related === 1 ? 'its hive' : 'their hives'}`);
-      if (res.skipped.length) parts.push(`${res.skipped.length} other file${res.skipped.length === 1 ? '' : 's'} skipped`);
-      if (res.errors.length) parts.push(`${res.errors.length} failed: ${res.errors.map((e) => `${e.file.name} (${e.message})`).join('; ')}`);
-      this.toast(parts.join(' · '), res.errors.length ? 'warn' : 'ok');
+      // Only problems and skipped files get a pop-up; a successful open shows nothing.
+      const issues: string[] = [];
+      if (res.skipped.length) issues.push(`${res.skipped.length} other file${res.skipped.length === 1 ? '' : 's'} skipped`);
+      if (res.errors.length) issues.push(`${res.errors.length} failed: ${res.errors.map((e) => `${e.file.name} (${e.message})`).join('; ')}`);
+      if (issues.length) this.toast(issues.join(' · '), 'warn');
     } finally {
       this.setBusy('');
       this.renderStatus();
     }
   }
 
-  private setBusy(msg: string) {
-    this.busy.textContent = msg;
-    this.busy.classList.toggle('hidden', !msg);
+  /** Show a step description with a progress bar (indeterminate when no fraction is given). */
+  private setBusy(msg: string, fraction?: number) {
+    showProgress(this.busy, msg, fraction);
   }
 
   private toast(msg: string, tone: 'ok' | 'warn') {
@@ -398,7 +394,7 @@ export class App {
           size: `${s.file.size.toLocaleString()} bytes`,
           load: s.sha256AtLoad,
           check: s.sha256AtCheck || '',
-          result: s.unchanged === undefined ? 'not checked' : s.unchanged ? 'Unchanged' : 'CHANGED',
+          result: s.unchanged === false ? 'CHANGED after parsing' : '',
         },
         tone: s.unchanged === false ? 'warn' : undefined,
       });
@@ -417,7 +413,8 @@ export class App {
         { key: 'size', label: 'Size' },
         { key: 'load', label: 'SHA-256 at load', mono: true },
         { key: 'check', label: 'SHA-256 after parse', mono: true },
-        { key: 'result', label: 'Result' },
+        // Only shown when a file changed while it was being read.
+        ...(art.sources.some((x) => x.unchanged === false) ? [{ key: 'result', label: 'Result' }] : []),
       ],
       rows: [
         ...rows,
@@ -670,10 +667,8 @@ export class App {
   private renderStatus() {
     clear(this.statusBar);
     const offline = networkBlocked();
-    this.statusBar.append(
-      h('span', { class: offline ? 'ok' : 'warn' }, offline ? '● Offline: network blocked by page policy' : '● Network policy missing'),
-      h('span', {}, 'Read-only'),
-    );
+    if (!offline) this.statusBar.append(h('span', { class: 'warn' }, '● Network policy missing'));
+    this.statusBar.append(h('span', {}, 'Read-only'));
     const art = this.current.art;
     if (art) {
       const hive = art.sources[0];
@@ -681,7 +676,7 @@ export class App {
         const ok = art.sources.every((s) => s.unchanged);
         this.statusBar.append(
           h('span', { class: `mono ${ok ? 'ok' : 'warn'}`, title: art.sources.map((s) => `${s.file.path}: ${s.sha256AtLoad}`).join('\n') },
-            `SHA-256 ${hive.sha256AtLoad.slice(0, 16)}… · ${ok ? 'unchanged' : 'CHECK FAILED'}`),
+            `SHA-256 ${hive.sha256AtLoad.slice(0, 16)}…${ok ? '' : ' · CHECK FAILED'}`),
         );
       }
       for (const s of art.status()) this.statusBar.append(h('span', { class: s.tone || '' }, s.label));

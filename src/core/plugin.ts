@@ -158,6 +158,8 @@ export interface PluginContext {
   /** Hash a file's bytes (local computation). */
   hash(bytes: Uint8Array): Promise<string>;
   newId(prefix: string): string;
+  /** Report progress to the page: a step description and, if known, a fraction from 0 to 1. */
+  progress?(msg: string, fraction?: number): void | Promise<void>;
 }
 
 /**
@@ -185,6 +187,11 @@ export interface ArtifactPlugin {
   /** URL route of the tool page: #/<route>. */
   route: string;
   card: ToolCard;
+  /**
+   * Tool page layout. 'explorer' (default): tree, table, decoded and hex
+   * panes. 'by-app': app list first, used by SRUM.
+   */
+  layout?: 'explorer' | 'by-app';
   /**
    * Look at the batch and claim the files this plugin can open. Claimed
    * files are removed from the batch before the next plugin looks.

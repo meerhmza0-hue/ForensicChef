@@ -191,10 +191,15 @@ export class NtfsApp {
     const rowList = (t: LazyTable, rows: number[], label: (i: number) => string, extra: (i: number) => (string | Node)[], total?: number) =>
       rows.length ? h('ul', { class: 'flist' }, rows.map((i) => h('li', {}, link(label(i), () => this.openData(t.id, t.cell(i, 'name'))), h('span', { class: 'muted' }, ...extra(i)))),
         total !== undefined && total > rows.length ? h('li', { class: 'muted' }, `${fmtInt(total)} in all`) : null) : none();
+    const isTime = (k: string) => /^(si|fn)[0-3]$|^ts$/.test(k);
     const timeTable = (t: LazyTable, rows: number[], timeKey: string, timeLabel: string, cols: [string, string][]) =>
-      rows.length ? h('table', { class: 'mini' },
-        h('thead', {}, h('tr', {}, h('th', {}, timeLabel, tzChip('utc')), ...cols.map(([, l]) => h('th', {}, l)))),
-        h('tbody', {}, rows.map((i) => h('tr', {}, h('td', { class: 'mono wrap' }, t.cell(i, timeKey)), ...cols.map(([k], n) => h('td', { class: 'wrap' }, n === 0 ? link(t.cell(i, k), () => this.openData(t.id, t.cell(i, 'name'))) : t.cell(i, k))))))) : none();
+      rows.length ? h('table', { class: 'mini fixed' },
+        h('colgroup', {}, h('col', { class: 'c-time' }), ...cols.map(([k], n) => h('col', { class: isTime(k) ? 'c-time' : n === 0 ? 'c-name' : '' }))),
+        h('thead', {}, h('tr', {}, h('th', {}, timeLabel, tzChip('utc')), ...cols.map(([k, l]) => h('th', {}, ...(isTime(k) ? [l.replace(/\s*\(UTC\)$/, ''), tzChip('utc')] : [l]))))),
+        h('tbody', {}, rows.map((i) => h('tr', {}, h('td', { class: 'mono' }, t.cell(i, timeKey)), ...cols.map(([k], n) => {
+          const v = t.cell(i, k);
+          return h('td', { title: v, class: isTime(k) ? 'mono' : '' }, n === 0 ? link(v, () => this.openData(t.id, t.cell(i, 'name')), v) : v);
+        }))))) : none();
 
     if (art.boot) {
       const b = art.boot;
@@ -204,7 +209,7 @@ export class NtfsApp {
     if (m) {
       const c = mftCounts(m);
       summary.append(card('$MFT', h('div', { class: 'big' }, link(fmtInt(c.inUse), () => this.openData('mft'))), h('div', { class: 'sub' }, `records in use of ${fmtInt(c.slots)} slots. ${fmtInt(c.notInUseNamed)} not in use still hold a name.`)));
-      const counts = h('div', { class: 'counts' });
+      const counts = h('div', { class: 'counts rows' });
       for (const [k, v] of [['Record slots', c.slots], ['In use', c.inUse], ['Not in use, name still readable', c.notInUseNamed], ['Folders in use', c.directories], ['Alternate data streams', c.ads], ['Zone.Identifier streams', c.zone], ['Extension records (merged into their base record)', c.extensions], ['Empty slots', c.empty]] as [string, number][]) counts.append(h('span', {}, k), h('span', {}, fmtInt(v)));
       boxes.push(card('$MFT contents', counts));
       boxes.push(card('Deleted files still in $MFT', h('div', { class: 'sub' }, 'Records not in use that still hold a file name, newest $SI record-changed time first. The record can be reused at any time.'),
@@ -235,8 +240,8 @@ export class NtfsApp {
       boxes.push(card('Deleted (FileDelete)', h('div', { class: 'sub' }, `${fmtInt(del.total)} records with FileDelete. Newest first, one line per file name.`), timeTable(u, del.rows, 'ts', 'Timestamp', [['name', 'File name'], ['parentPath', 'Parent path']])));
       const ren = u.renames().slice(-20).reverse();
       boxes.push(card('Renamed (old name → new name)', h('div', { class: 'sub' }, 'RenameOldName followed by RenameNewName for the same file entry and sequence. Newest first.'),
-        ren.length ? h('table', { class: 'mini' }, h('thead', {}, h('tr', {}, h('th', {}, 'Timestamp', tzChip('utc')), h('th', {}, 'Old name'), h('th', {}, 'New name'))),
-          h('tbody', {}, ren.map(([o, n]) => h('tr', {}, h('td', { class: 'mono' }, u.cell(n, 'ts')), h('td', { class: 'wrap' }, u.names[o]), h('td', { class: 'wrap' }, link(u.names[n], () => this.openData('usn', u.names[n]))))))) : none()));
+        ren.length ? h('table', { class: 'mini fixed' }, h('colgroup', {}, h('col', { class: 'c-time' }), h('col', {}), h('col', {})), h('thead', {}, h('tr', {}, h('th', {}, 'Timestamp', tzChip('utc')), h('th', {}, 'Old name'), h('th', {}, 'New name'))),
+          h('tbody', {}, ren.map(([o, n]) => h('tr', {}, h('td', { class: 'mono' }, u.cell(n, 'ts')), h('td', { title: u.names[o] }, u.names[o]), h('td', { title: u.names[n] }, link(u.names[n], () => this.openData('usn', u.names[n]), u.names[n])))))) : none()));
       const cr = usnNewest(u, 0x100, 20, EXEC_EXT);
       boxes.push(card('Programs and scripts created (FileCreate)', h('div', { class: 'sub' }, `${fmtInt(cr.total)} records. Extension match only, newest first.`), timeTable(u, cr.rows, 'ts', 'Timestamp', [['name', 'File name'], ['parentPath', 'Parent path']])));
     }
@@ -246,7 +251,7 @@ export class NtfsApp {
       const recs = l.res.records;
       summary.append(card('$LogFile', h('div', { class: 'big' }, link(fmtInt(l.count), () => this.openData('logfile'))), h('div', { class: 'sub' }, `log records${rs ? `, version ${rs.major}.${rs.minor}, current LSN 0x${rs.currentLsn.toString(16).toUpperCase()}` : ''}${recs.length ? `. LSNs 0x${recs[0].lsn.toString(16).toUpperCase()} to 0x${recs[recs.length - 1].lsn.toString(16).toUpperCase()}` : ''}.`)));
       const ops = logOpCounts(l);
-      const oc = h('div', { class: 'counts' });
+      const oc = h('div', { class: 'counts rows' });
       for (const [k, v] of ops.slice(0, 14)) oc.append(link(k, () => this.openData('logfile', k)), h('span', {}, fmtInt(v)));
       boxes.push(card('$LogFile operations (redo)', oc));
       const created = logNamed(l, [2]);

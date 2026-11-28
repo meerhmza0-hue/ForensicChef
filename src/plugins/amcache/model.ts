@@ -135,6 +135,8 @@ export class AmcacheModel {
       const fid = cells.FileId ?? '';
       // FileId is stored as "0000" followed by the SHA-1 (40 hex characters).
       cells['@sha1'] = /^0000[0-9a-f]{40}$/i.test(fid) ? fid.slice(4) : '';
+      const m = /\.([^.\\]+)$/.exec(cells.LowerCaseLongPath || cells.Name || '');
+      cells['@ext'] = m ? `.${m[1].toLowerCase()}` : '';
     }
     if (keyName === 'InventoryDriverBinary' && /^\d+$/.test(cells.DriverTimeStamp ?? '')) {
       cells['@dts'] = unixToString(Number(cells.DriverTimeStamp));
@@ -157,6 +159,11 @@ export class AmcacheModel {
       }
     }
     for (const p of programs) p.cells['@files'] = String(this.filesByProgram.get(p.key.name)?.length ?? 0);
+    const containers = new Map((read.get('InventoryDeviceContainer') ?? []).map((c) => [c.key.name.toLowerCase(), c]));
+    for (const d of read.get('InventoryDevicePnp') ?? []) {
+      const c = containers.get((d.cells.ContainerId ?? '').toLowerCase());
+      d.cells['@container'] = c ? c.cells.FriendlyName || c.cells.ModelName || '' : '';
+    }
 
     for (const c of CATS) {
       let rows = read.get(c.keyName) ?? [];
@@ -205,7 +212,8 @@ export class AmcacheModel {
   private columnsFor(keyName: string, rows: AmRow[]): Column[] {
     const cols: Column[] = [{ key: '@lw', label: KEY_TIME, mono: true }];
     const added: Column[] = [];
-    if (keyName === 'InventoryApplicationFile') added.push({ key: '@program', label: 'Program' }, { key: '@sha1', label: 'SHA-1', mono: true });
+    if (keyName === 'InventoryApplicationFile') added.push({ key: '@program', label: 'Program' }, { key: '@sha1', label: 'SHA-1', mono: true }, { key: '@ext', label: 'Extension' });
+    if (keyName === 'InventoryDevicePnp') added.push({ key: '@container', label: 'Device container' });
     if (keyName === 'InventoryApplication') added.push({ key: '@files', label: 'Files' });
     const lead = LEAD[keyName] ?? [];
     const seen = new Set<string>();
@@ -232,7 +240,7 @@ export class AmcacheModel {
       case 'assoc':
       case 'unassoc':
         return [
-          'Program and SHA-1 are added by ForensicChef: Program is the Name of the program entry with the same ProgramId, SHA-1 is FileId without its leading "0000". Both are also shown as stored.',
+          'Program, SHA-1 and Extension are added by ForensicChef: Program is the Name of the program entry with the same ProgramId, SHA-1 is FileId without its leading "0000", Extension is taken from the path. The stored values are also shown.',
           'Many entries hold only ProgramId and FileId, with no path. They are listed as stored.',
           'As in AmcacheParser, this list also includes old keys found in the file after the point where the hive header says the hive ends (see Hive information). Some of their values may have been overwritten; unreadable text is shown as "hex: …".',
           'LinkDate is the PE header time of the file, written by Windows as text. It can be set to anything by whoever builds the file, and Windows\' own files carry a hash there instead of a time.',
@@ -244,6 +252,8 @@ export class AmcacheModel {
           'DriverTimeStamp is stored as seconds since 1970-01-01 (the PE header time). "DriverTimeStamp as date" is that number written as a UTC date by ForensicChef.',
           'Windows\' own files are built with a hash in that PE header field instead of a time, so their dates (for example in 2069) say nothing about when they were built.',
         ];
+      case 'devicePnps':
+        return ['Device container is added by ForensicChef: the FriendlyName (or ModelName) of the device container whose key matches ContainerId.'];
       default:
         return [];
     }
@@ -255,24 +265,35 @@ export class AmcacheModel {
     const walk = (k: RegKey, path: string, depth: number) => {
       const vals = k.values();
       if (!vals.length) rows.push({ key: k, cells: { '@lw': filetimeToString(k.lastWritten), path, name: '', type: '', data: '' } });
-      for (const v of vals) rows.push({ key: k, cells: { '@lw': filetimeToString(k.lastWritten), path, name: valueName(v), type: typeName(v.type), data: valueText(v) } });
-      if (depth < 6) for (const s of k.subkeys()) walk(s, `${path}\\${s.name}`, depth + 1);
+      for (const v of vals) {
+        const data = valueText(v);
+        // QWORD values named like times (lastFullSync, LastScanTime, …) hold FILETIMEs.
+        const ft = v.type === 11 && /(time|sync|date)$/i.test(v.name) && BigInt(data) > 0x01a8e79fe1d58000n ? filetimeToString(BigInt(data)) : '';
+        rows.push({ key: k, cells: { '@lw': filetimeToString(k.lastWritten), path, name: valueName(v), type: typeName(v.type), data, '@ft': ft } });
+      }
+      if (depth < 6 && !MAIN_KEYS.has(k.name)) for (const s of k.subkeys()) walk(s, `${path}\\${s.name}`, depth + 1);
     };
-    for (const k of this.root!.subkeys()) if (!MAIN_KEYS.has(k.name)) walk(k, k.name, 0);
+    // Other keys in full; for the category keys, only the values stored on the key itself.
+    for (const k of this.root!.subkeys()) walk(k, k.name, 0);
     return {
       id: 'other',
       name: 'Other keys',
       keyName: 'Root',
-      description: 'Keys under Root that AmcacheParser does not parse, shown as plain registry values',
+      description: 'Keys under Root that AmcacheParser does not parse, and the values on the category keys themselves',
       columns: [
         { key: 'path', label: 'Key', mono: true },
         { key: '@lw', label: KEY_TIME, mono: true },
         { key: 'name', label: 'Value' },
         { key: 'type', label: 'Type' },
         { key: 'data', label: 'Data', mono: true },
+        { key: '@ft', label: 'Data as FILETIME', tz: 'utc', mono: true },
       ],
       rows,
-      notes: ['These keys are little documented. Values are shown as stored and are not interpreted. Numbers are decimal.'],
+      notes: [
+        'These keys are little documented. Values are shown as stored and are not interpreted. Numbers are decimal.',
+        'For the category keys (InventoryApplicationFile and the others with their own category) only the values stored on the key itself are listed here, such as OsVersion and LastScanTime.',
+        '"Data as FILETIME" is added by ForensicChef for QWORD values whose name ends in Time, Sync or Date: the number read as a Windows FILETIME, which is UTC.',
+      ],
     };
   }
 

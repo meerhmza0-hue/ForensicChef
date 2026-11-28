@@ -257,7 +257,7 @@ export class AmcacheApp {
 
   private tableView(c: AmCategory): HTMLElement[] {
     const m = this.art!.model;
-    const out: HTMLElement[] = [h('div', { class: 'pathbar' }, h('h1', {}, c.name), h('div', { class: 'sub' }, `Root\\${c.keyName} · ${c.description}`))];
+    const out: HTMLElement[] = [h('div', { class: 'pathbar' }, h('h1', {}, c.name), h('div', { class: 'sub' }, `${c.keyName === 'Root' ? 'Root' : `Root\\${c.keyName}`} · ${c.description}`))];
     const notes = [...c.notes];
     if (c.id === 'programs') notes.push('Click a row to open that program\'s files.');
     if (notes.length) out.push(h('ul', { class: 'notes' }, notes.map((n) => h('li', {}, n))));

@@ -4,60 +4,56 @@ import { clear, h, icon, pathIcon } from './dom';
 import { brandLink, networkBlocked } from './chrome';
 import { themeToggle } from './theme';
 import { hasValues, splitTz, tablesZones, tzBanner, tzChip, tzLabel } from './tz';
-import { hexDump } from './hexdump';
 import { attachSoftware, sortFiles, SrumArtifact } from '../plugins/srum';
 import { oleToString, type AppSummary, type SrumRow, type SrumTable } from '../plugins/srum/model';
 import { KNOWN_TABLES } from '../plugins/srum/tables';
-import { hex } from '../core/bytes';
+import { cpuPerDay, firstSeenRecently, GUID, networksUsed, remoteAndVpn, tableByGuid } from '../plugins/srum/dashboard';
+import { filetimeToString } from '../core/time';
 
 /**
- * SRUM tool page, layout "By app": a searchable list of every app and
- * service SRUM recorded on the left; picking one shows all its rows across
- * the SRUM tables in tabs. Bookmarks open whole tables and summaries.
+ * SRUM tool page with two tabs (john's design, 2026-11-28):
+ *   Dashboard  a quick look and plain findings
+ *   Data       SRUM categories in one row; the selected one's records below
+ * Only the data table is shown in Data (no decoded or hex pane).
  */
 
 const PAGE = 500;
-const APP_LIST_STEP = 200;
 
-type View =
-  | { kind: 'welcome' }
-  | { kind: 'app'; appId: number; tab: number }
-  | { kind: 'bookmark'; id: string };
+type Tab = 'dashboard' | 'data';
 
-type SortKey = 'received' | 'sent' | 'rows' | 'last' | 'name';
+/** A Data tab category: a SRUM table (by index) or one of the extra views. */
+type Cat = { kind: 'table'; index: number } | { kind: 'extra'; id: 'apps' | 'users' | 'idmap' | 'deleted' | 'info' };
 
-interface BookmarkDef {
-  id: string;
-  section: string;
-  label: string;
-  description: string;
-  build(): ResultTable;
-  /** Count shown next to the label. */
-  count?(): number;
-}
+const EXTRA_LABELS: Record<string, string> = {
+  apps: 'All apps and services',
+  users: 'Users',
+  idmap: 'ID map (SruDbIdMapTable)',
+  deleted: 'Deleted records',
+  info: 'Database information',
+};
 
 export class SrumApp {
   private life = new AbortController();
   private art?: SrumArtifact;
-  private view: View = { kind: 'welcome' };
-  private appSort: SortKey = 'received';
-  private appQuery = '';
-  private appLimit = APP_LIST_STEP;
+  private tab: Tab = 'dashboard';
+  private cat?: Cat;
+  private moreOpen = false;
+  // Data filters
   private filter = '';
+  private appFilter = '';
   private userFilter = '';
+  private from = '';
+  private to = '';
   private sort: { key: string; dir: 1 | -1 } | null = null;
   private page = 0;
-  private selectedRowKey?: string;
-  private bookmarksOpen = false;
-  private tableCache = new Map<string, ResultTable>();
+  private extraCache = new Map<string, ResultTable>();
 
-  private side!: HTMLElement;
+  private tabBar!: HTMLElement;
   private content!: HTMLElement;
   private statusBar!: HTMLElement;
   private overlay!: HTMLElement;
   private busy!: HTMLElement;
   private fileInput!: HTMLInputElement;
-  private current?: ResultTable;
 
   constructor(private root: HTMLElement, private plugin: ArtifactPlugin) {
     this.build();
@@ -71,8 +67,7 @@ export class SrumApp {
   destroy() {
     this.life.abort();
     this.art = undefined;
-    this.tableCache.clear();
-    this.current = undefined;
+    this.extraCache.clear();
   }
 
   // ---------- layout ----------
@@ -93,12 +88,12 @@ export class SrumApp {
       h('button', { type: 'button', class: 'btn', onclick: () => this.fileInput.click() }, icon('file'), 'Open files'),
       themeToggle(),
     );
-    this.side = h('nav', { class: 'side srum-side', 'aria-label': 'Apps and bookmarks' });
-    this.content = h('section', { class: 'content', 'aria-live': 'polite' });
+    this.tabBar = h('nav', { class: 'srum-tabs', role: 'tablist', 'aria-label': 'SRUM views' });
+    this.content = h('section', { class: 'srum-content', 'aria-live': 'polite' });
     this.statusBar = h('footer', { class: 'status' });
     this.busy = h('div', { class: 'busy hidden', role: 'status' });
     this.overlay = h('div', { class: 'drop hidden' }, h('div', {}, 'Drop SRUDB.dat (and SOFTWARE, optional)'), h('small', {}, 'Files are read in this browser only'));
-    this.root.append(header, h('main', { class: 'body' }, this.side, this.content), this.statusBar, this.overlay, this.busy, this.fileInput);
+    this.root.append(header, this.tabBar, this.content, this.statusBar, this.overlay, this.busy, this.fileInput);
 
     let depth = 0;
     const signal = this.life.signal;
@@ -111,6 +106,9 @@ export class SrumApp {
       this.overlay.classList.add('hidden');
       const files = Array.from(e.dataTransfer?.files ?? []).map((f) => fromFile(f));
       if (files.length) void this.open(files);
+    }, { signal });
+    window.addEventListener('click', (e) => {
+      if (this.moreOpen && !(e.target as Element).closest?.('.more-wrap')) { this.moreOpen = false; this.renderChips(); }
     }, { signal });
   }
 
@@ -129,7 +127,6 @@ export class SrumApp {
 
   private async open(files: EvidenceFile[]) {
     this.setBusy(`Reading ${files.length} file${files.length === 1 ? '' : 's'}…`);
-    // Let the busy note paint before the parse blocks the page.
     await new Promise((r) => setTimeout(r, 30));
     try {
       const { ese, software, other } = await sortFiles(files);
@@ -145,10 +142,11 @@ export class SrumApp {
         const art = res.opened[0] as SrumArtifact | undefined;
         if (art) {
           this.art = art;
-          this.tableCache.clear();
-          this.view = { kind: 'bookmark', id: 'info' };
-          this.resetTableState();
-          msgs.push(`Opened ${art.title}: ${art.model.tables.reduce((n, t) => n + t.rows.length, 0).toLocaleString('en-US')} rows in ${art.model.tables.length} tables`);
+          this.extraCache.clear();
+          this.tab = 'dashboard';
+          this.cat = undefined;
+          this.resetFilters();
+          msgs.push(`Opened ${art.title}: ${fmtInt(art.model.tables.reduce((n, t) => n + t.rows.length, 0))} records in ${art.model.tables.length} tables`);
           const p = art.model.pairing;
           if (p) {
             if (!p.matchedSids) tone = 'warn';
@@ -164,7 +162,7 @@ export class SrumApp {
           this.setBusy('Reading SOFTWARE hive…');
           const m = await attachSoftware(this.art, software, context);
           await verifySources(this.art);
-          this.tableCache.clear();
+          this.extraCache.clear();
           if (/different computer/.test(m)) tone = 'warn';
           msgs.push(m);
         }
@@ -180,224 +178,443 @@ export class SrumApp {
     }
   }
 
-  private resetTableState() {
+  private resetFilters() {
     this.filter = '';
+    this.appFilter = '';
     this.userFilter = '';
+    this.from = '';
+    this.to = '';
     this.sort = null;
     this.page = 0;
-    this.selectedRowKey = undefined;
+  }
+
+  // ---------- navigation ----------
+
+  private mainTables(): SrumTable[] {
+    const m = this.art?.model;
+    if (!m) return [];
+    // Order as in SrumECmd's summary.
+    const order = ['Energy Usage', 'AppTimelineProvider', 'vfuprov', 'App Resource Usage', 'Network Connection', 'Network Usage', 'Push Notification'];
+    return order.map((n) => m.tables.find((t) => t.known?.main && t.name === n)).filter((t): t is SrumTable => !!t);
+  }
+
+  private moreItems(): { cat: Cat; label: string; count?: number }[] {
+    const m = this.art!.model;
+    const out: { cat: Cat; label: string; count?: number }[] = [];
+    for (const t of m.tables) if (!t.known?.main) out.push({ cat: { kind: 'table', index: t.index }, label: t.name, count: t.rows.length });
+    out.push({ cat: { kind: 'extra', id: 'apps' }, label: EXTRA_LABELS.apps, count: m.apps().length });
+    out.push({ cat: { kind: 'extra', id: 'users' }, label: EXTRA_LABELS.users, count: m.users().length });
+    out.push({ cat: { kind: 'extra', id: 'deleted' }, label: EXTRA_LABELS.deleted, count: m.tables.reduce((n, t) => n + t.deletedRows.length, 0) });
+    out.push({ cat: { kind: 'extra', id: 'idmap' }, label: EXTRA_LABELS.idmap, count: m.ids.size });
+    out.push({ cat: { kind: 'extra', id: 'info' }, label: EXTRA_LABELS.info });
+    return out;
+  }
+
+  /** Open the Data tab on a category, optionally filtered to one app. */
+  private openData(cat: Cat, appId?: number) {
+    this.tab = 'data';
+    this.cat = cat;
+    this.moreOpen = false;
+    this.resetFilters();
+    if (appId !== undefined) this.appFilter = String(appId);
+    this.render();
+    window.scrollTo(0, 0);
+  }
+
+  /** Data tab for one app: the main table where it has the most records. */
+  private openApp(a: AppSummary, prefer?: string) {
+    const tables = [...a.perTable.keys()];
+    const t = (prefer && tables.find((x) => x.known?.guid === prefer)) || tables.sort((x, y) => (a.perTable.get(y) ?? 0) - (a.perTable.get(x) ?? 0))[0];
+    if (t) this.openData({ kind: 'table', index: t.index }, a.id);
+  }
+
+  private sameCat(a?: Cat, b?: Cat) {
+    if (!a || !b) return false;
+    return a.kind === 'table' && b.kind === 'table' ? a.index === b.index : a.kind === 'extra' && b.kind === 'extra' && a.id === b.id;
   }
 
   // ---------- render ----------
 
   private render() {
-    this.renderSide();
-    this.renderContent();
+    this.renderTabs();
+    clear(this.content);
+    if (!this.art) this.content.append(this.welcome());
+    else if (this.tab === 'dashboard') this.content.append(this.dashboard());
+    else this.content.append(...this.dataTab());
     this.renderStatus();
   }
 
-  private renderSide() {
-    clear(this.side);
-    const art = this.art;
-    if (!art) {
-      this.side.append(h('h2', {}, 'Apps and services'), h('p', { class: 'muted pad' }, 'Open SRUDB.dat to list every app and service it recorded.'));
-      return;
-    }
-    // Bookmarks
-    const head = h('button', {
-      type: 'button',
-      class: 'sec-head',
-      'aria-expanded': String(this.bookmarksOpen),
-      onclick: () => { this.bookmarksOpen = !this.bookmarksOpen; this.renderSide(); },
-    }, h('span', { class: 'chev' }, icon('chevron')), icon('bookmark'), 'Bookmarks');
-    this.side.append(head);
-    if (this.bookmarksOpen) {
-      const box = h('div', { class: 'bookmarks' });
-      let section = '';
-      let list: HTMLUListElement | undefined;
-      for (const b of this.bookmarks()) {
-        if (b.section !== section) {
-          section = b.section;
-          list = h('ul', { class: 'bm-list' });
-          box.append(h('div', { class: 'bm-section' }, section), list);
-        }
-        const n = b.count?.();
-        const active = this.view.kind === 'bookmark' && this.view.id === b.id;
-        list!.append(h('li', {}, h('button', {
-          type: 'button',
-          class: `bm${active ? ' sel' : ''}`,
-          title: b.description,
-          onclick: () => this.showBookmark(b.id),
-        }, h('span', {}, b.label), n !== undefined ? h('span', { class: 'n' }, n.toLocaleString('en-US')) : null)));
-      }
-      this.side.append(box);
-    }
-
-    // App list
-    const apps = this.sortedApps();
-    this.side.append(h('h2', {}, `Apps and services (${apps.length.toLocaleString('en-US')})`));
-    const q = h('input', { type: 'search', class: 'filter app-q', placeholder: 'Search apps, services, paths', 'aria-label': 'Search apps', value: this.appQuery });
-    q.addEventListener('input', () => {
-      this.appQuery = q.value;
-      this.appLimit = APP_LIST_STEP;
-      this.renderAppList(list2);
-    });
-    const sortSel = h('select', { class: 'app-sort', 'aria-label': 'Sort apps by' });
-    for (const [k, label] of [['received', 'Data received'], ['sent', 'Data sent'], ['rows', 'Number of rows'], ['last', 'Last seen'], ['name', 'Name']] as [SortKey, string][]) {
-      const o = h('option', { value: k }, label);
-      if (k === this.appSort) o.selected = true;
-      sortSel.append(o);
-    }
-    sortSel.addEventListener('change', () => { this.appSort = sortSel.value as SortKey; this.renderAppList(list2); });
-    this.side.append(h('div', { class: 'app-tools' }, q, h('label', { class: 'muted small' }, 'Sort ', sortSel)));
-    const list2 = h('ul', { class: 'app-list' });
-    this.side.append(list2);
-    this.renderAppList(list2);
-  }
-
-  private sortedApps(): AppSummary[] {
-    const apps = this.art ? this.art.model.apps().slice() : [];
-    const by: Record<SortKey, (a: AppSummary, b: AppSummary) => number> = {
-      received: (a, b) => b.received - a.received || b.rows - a.rows,
-      sent: (a, b) => b.sent - a.sent || b.rows - a.rows,
-      rows: (a, b) => b.rows - a.rows,
-      last: (a, b) => b.last - a.last,
-      name: (a, b) => a.label.localeCompare(b.label),
-    };
-    return apps.sort(by[this.appSort]);
-  }
-
-  private renderAppList(ul: HTMLUListElement) {
-    clear(ul);
-    const art = this.art;
-    if (!art) return;
-    const q = this.appQuery.trim().toLowerCase();
-    const all = this.sortedApps().filter((a) => !q || a.label.toLowerCase().includes(q) || (a.info?.text ?? '').toLowerCase().includes(q) || String(a.id) === q);
-    for (const a of all.slice(0, this.appLimit)) {
-      const active = this.view.kind === 'app' && this.view.appId === a.id;
-      const metric = this.appSort === 'sent' ? fmtBytes(a.sent) : this.appSort === 'rows' ? `${a.rows.toLocaleString('en-US')} rows` : this.appSort === 'last' ? oleToString(a.last).slice(0, 10) : fmtBytes(a.received);
-      const full = art.model.appLabel(a.id);
-      ul.append(h('li', {}, h('button', {
+  private renderTabs() {
+    clear(this.tabBar);
+    this.tabBar.classList.toggle('hidden', !this.art);
+    for (const [id, label] of [['dashboard', 'Dashboard'], ['data', 'Data']] as [Tab, string][]) {
+      this.tabBar.append(h('button', {
         type: 'button',
-        class: `app${active ? ' sel' : ''}`,
-        title: `${full}\n${a.info?.typeName ?? 'Unknown type'} · AppId ${a.id}`,
-        onclick: () => this.showApp(a.id),
-      },
-      h('span', { class: 'app-name' }, a.label),
-      h('span', { class: 'app-metric' }, metric),
-      full !== a.label ? h('span', { class: 'app-path' }, full) : null)));
+        role: 'tab',
+        class: `stab${this.tab === id ? ' on' : ''}`,
+        'aria-selected': String(this.tab === id),
+        onclick: () => {
+          this.tab = id;
+          if (id === 'data' && !this.cat) {
+            const first = this.mainTables()[0];
+            this.cat = first ? { kind: 'table', index: first.index } : { kind: 'extra', id: 'info' };
+          }
+          this.render();
+        },
+      }, label));
     }
-    if (!all.length) ul.append(h('li', { class: 'muted pad' }, 'No app matches this search.'));
-    if (all.length > this.appLimit) {
-      ul.append(h('li', {}, h('button', { type: 'button', class: 'btn small more', onclick: () => { this.appLimit += APP_LIST_STEP; this.renderAppList(ul); } }, `Show more (${(all.length - this.appLimit).toLocaleString('en-US')} left)`)));
-    }
   }
 
-  private showApp(appId: number, tab = -1) {
-    const a = this.art?.model.apps().find((x) => x.id === appId);
-    if (!a) return;
-    const tables = [...a.perTable.keys()].sort((x, y) => (a.perTable.get(y) ?? 0) - (a.perTable.get(x) ?? 0));
-    const first = tab >= 0 ? tab : preferredTab(tables).index;
-    this.view = { kind: 'app', appId, tab: first };
-    this.resetTableState();
-    this.render();
-  }
+  // ---------- dashboard ----------
 
-  private showBookmark(id: string) {
-    this.view = { kind: 'bookmark', id };
-    this.resetTableState();
-    this.render();
-  }
-
-  // ---------- bookmarks ----------
-
-  private bookmarks(): BookmarkDef[] {
-    const art = this.art;
-    if (!art) return [];
+  private dashboard(): HTMLElement {
+    const art = this.art!;
     const m = art.model;
-    const out: BookmarkDef[] = [];
-    const sectionOrder = ['Apps', 'Network', 'Users', 'Power', 'Notifications', 'Database'];
-    const tableBm = (t: SrumTable, section: string): BookmarkDef => ({
-      id: `t:${t.index}`,
-      section,
-      label: t.name,
-      description: t.known?.description ?? `Table ${t.ese.name}`,
-      count: () => t.rows.length,
-      build: () => this.tableResult(t, t.rows, true),
-    });
-    for (const sec of sectionOrder) {
-      for (const k of KNOWN_TABLES.filter((x) => x.section === sec)) {
-        const t = m.tables.find((x) => x.known === k);
-        if (t) out.push(tableBm(t, sec));
-      }
-      if (sec === 'Apps') out.push({ id: 'apps', section: sec, label: 'All apps and services', description: 'One row per app or service, with totals across all tables.', count: () => m.apps().length, build: () => this.appsResult() });
-      if (sec === 'Network') out.push({ id: 'netapps', section: sec, label: 'Data used per app', description: 'Bytes sent and received per app, added up from Network data usage.', build: () => this.appsResult(true) });
-      if (sec === 'Users') out.push({ id: 'users', section: sec, label: 'Users', description: 'Every user id in SRUM, with its SID and name.', count: () => m.users().length, build: () => this.usersResult() });
-    }
-    for (const t of m.tables.filter((x) => !x.known)) out.push(tableBm(t, 'Database'));
+    const [lo, hi] = m.range();
+    const days = Number.isFinite(lo) ? Math.round(hi - lo) : 0;
+    const users = m.users();
+    const localUsers = users.filter((u) => /^S-1-5-21-/.test(m.userSid(u.id)));
+    const apps = m.apps();
     const deleted = m.tables.reduce((n, t) => n + t.deletedRows.length, 0);
-    out.push({ id: 'deleted', section: 'Database', label: 'Deleted records', description: 'Records still in the file but flagged deleted. They may be partial.', count: () => deleted, build: () => this.deletedResult() });
-    out.push({ id: 'idmap', section: 'Database', label: 'ID map (SruDbIdMapTable)', description: 'How SRUM turns AppId and UserId numbers into names.', count: () => m.ids.size, build: () => this.idMapResult() });
-    out.push({ id: 'info', section: 'Database', label: 'Database information', description: 'File, hashes, ESE header and date range.', build: () => this.infoResult() });
+    const hd = m.db.header;
+
+    const card = (title: string, ...body: (Node | string | null)[]) => h('div', { class: 'dbox' }, h('h3', {}, title), ...body);
+    const link = (label: string, fn: () => void, title?: string) => h('button', { type: 'button', class: 'linkish', title: title ?? '', onclick: fn }, label);
+
+    const summary = h('div', { class: 'dgrid g4' },
+      card('Database', h('div', { class: 'big' }, art.title), h('div', { class: 'sub' }, `${fmtBytes(art.sources[0].file.size)} · ${hd.stateName.toLowerCase()}`)),
+      card('Data covers', h('div', { class: 'big mid' }, Number.isFinite(lo) ? oleToString(lo) : '—', Number.isFinite(lo) ? tzChip('utc') : null),
+        h('div', { class: 'sub' }, Number.isFinite(hi) ? `to ${oleToString(hi)} · ${days} days` : '')),
+      card('Users', h('div', { class: 'big' }, link(fmtInt(users.length), () => this.openData({ kind: 'extra', id: 'users' }))),
+        h('div', { class: 'sub' }, `${localUsers.length} local or domain account${localUsers.length === 1 ? '' : 's'}, ${users.length - localUsers.length} system and service`)),
+      card('Apps and services', h('div', { class: 'big' }, link(fmtInt(apps.length), () => this.openData({ kind: 'extra', id: 'apps' }))),
+        h('div', { class: 'sub' }, deleted ? h('span', {}, link(`${fmtInt(deleted)} deleted records`, () => this.openData({ kind: 'extra', id: 'deleted' })), ' also found') : 'No deleted records found')),
+    );
+
+    const counts = h('div', { class: 'counts' });
+    for (const t of this.mainTables()) counts.append(link(t.name, () => this.openData({ kind: 'table', index: t.index })), h('span', {}, fmtInt(t.rows.length)));
+
+    const topBars = (key: 'received' | 'sent') => {
+      const list = apps.filter((a) => a[key] > 0).sort((a, b) => b[key] - a[key]).slice(0, 8);
+      const max = list[0]?.[key] || 1;
+      const box = h('div', { class: 'bars' });
+      for (const a of list) {
+        box.append(h('button', { type: 'button', class: 'barrow', title: `${m.appLabel(a.id)}\n${fmtInt(a[key])} bytes`, onclick: () => this.openApp(a, GUID.network) },
+          h('span', { class: 'bl' }, a.label), h('span', { class: 'bt' }, barFill((a[key] / max) * 100)), h('span', { class: 'bv' }, fmtBytes(a[key]))));
+      }
+      if (!list.length) box.append(h('p', { class: 'muted' }, 'No network usage records.'));
+      return box;
+    };
+
+    const nets = networksUsed(m);
+    const conn = tableByGuid(m, GUID.connection);
+    const netTable = h('table', { class: 'mini' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Interface'), h('th', {}, 'Profile id'), h('th', {}, 'Records'), h('th', {}, 'Connected (total)'), h('th', {}, 'Latest connect start', tzChip('utc')))),
+      h('tbody', {}, nets.slice(0, 8).map((u) => h('tr', {},
+        h('td', {}, u.ifType), h('td', {}, String(u.profileId)), h('td', {}, fmtInt(u.rows)),
+        h('td', { title: `${fmtInt(u.connectedSeconds)} seconds` }, fmtSeconds(u.connectedSeconds)), h('td', { class: 'mono' }, filetimeToString(u.lastStart))))));
+
+    // Findings
+    const recent = firstSeenRecently(m, 7);
+    const remote = remoteAndVpn(m);
+    const sentMore = apps.filter((a) => a.sent > a.received && a.sent > 0);
+    const topUser = users.find((u) => /^S-1-5-21-/.test(m.userSid(u.id))) ?? users[0];
+    const appList = (list: AppSummary[], extra?: (a: AppSummary) => string) => h('ul', { class: 'flist' }, list.slice(0, 50).map((a) => h('li', {},
+      link(a.label, () => this.openApp(a), m.appLabel(a.id)), extra ? h('span', { class: 'muted' }, ` ${extra(a)}`) : null)),
+      list.length > 50 ? h('li', { class: 'muted' }, `and ${list.length - 50} more`) : null);
+    const finding = (label: string, count: number, body: HTMLElement | null, note?: string) =>
+      h('details', { class: 'finding' }, h('summary', {}, label, ': ', h('b', {}, fmtInt(count)), note ? h('span', { class: 'muted' }, ` ${note}`) : null), body);
+    const findings = h('div', { class: 'findings' },
+      finding('Apps first seen in the last 7 days of data', recent.length, appList(recent, (a) => `first seen ${oleToString(a.first)} UTC`)),
+      finding('Remote access and VPN tools seen', remote.length, h('ul', { class: 'flist' }, remote.map((r) => h('li', {}, h('b', {}, r.tool), ': ', link(r.app.label, () => this.openApp(r.app), m.appLabel(r.app.id)), h('span', { class: 'muted' }, ` last seen ${oleToString(r.app.last)} UTC`)))), '(program name match only)'),
+      finding('Apps that sent more data than they received', sentMore.length, appList(sentMore.sort((a, b) => b.sent - a.sent), (a) => `sent ${fmtBytes(a.sent)}, received ${fmtBytes(a.received)}`)),
+      deleted ? finding('Deleted records still in the file', deleted, h('p', {}, link('Open deleted records', () => this.openData({ kind: 'extra', id: 'deleted' })))) : null,
+      topUser ? h('div', { class: 'finding plain' }, 'Most active user: ', h('b', {}, m.userLabel(topUser.id)), h('span', { class: 'muted' }, ` (${fmtInt(topUser.rows)} records)`)) : null,
+    );
+
+    return h('div', { class: 'dash' },
+      h('div', { class: 'tznote' }, tzChip('utc'), ' Times are stored by Windows as UTC and shown unchanged. Days in charts are UTC days.'),
+      summary,
+      h('div', { class: 'dgrid g2' },
+        card('Record counts', counts),
+        card('CPU use per day', this.cpuChart(), h('div', { class: 'sub' }, 'ForegroundCycleTime + BackgroundCycleTime from App Resource Usage, all apps, per UTC day. SRUM stores CPU cycles, not a percentage. Hover a bar for that day\'s top apps.')),
+        card('Top apps by data received', topBars('received')),
+        card('Top apps by data sent', topBars('sent')),
+        card('Networks used', nets.length ? netTable : h('p', { class: 'muted' }, 'No network connection records.'), conn ? h('div', { class: 'sub' }, link('Open Network Connection records', () => this.openData({ kind: 'table', index: conn.index }))) : null),
+        card('Findings (facts only, no verdicts)', findings),
+      ),
+    );
+  }
+
+  private cpuChart(): HTMLElement | SVGElement {
+    const m = this.art!.model;
+    const days = cpuPerDay(m);
+    if (!days.length) return h('p', { class: 'muted' }, 'No App Resource Usage records.');
+    const W = 600;
+    const H = 150;
+    const padL = 54;
+    const padB = 20;
+    const max = Math.max(...days.map((d) => d.cycles)) || 1;
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('class', 'cpu');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'CPU cycles per day');
+    const el = (tag: string, attrs: Record<string, string>, text?: string) => {
+      const e = document.createElementNS(ns, tag);
+      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+      if (text) e.textContent = text;
+      svg.append(e);
+      return e;
+    };
+    const plotH = H - padB - 8;
+    for (const f of [0, 0.5, 1]) {
+      const y = 8 + plotH * (1 - f);
+      el('line', { x1: String(padL), x2: String(W), y1: String(y), y2: String(y), class: 'grid' });
+      el('text', { x: String(padL - 6), y: String(y + 3), 'text-anchor': 'end', class: 'ax' }, fmtCycles(max * f));
+    }
+    const bw = (W - padL) / days.length;
+    days.forEach((d, i) => {
+      const hgt = (d.cycles / max) * plotH;
+      const r = el('rect', { x: (padL + i * bw + bw * 0.12).toFixed(1), y: (8 + plotH - hgt).toFixed(1), width: Math.max(1, bw * 0.76).toFixed(1), height: Math.max(d.cycles ? 1 : 0, hgt).toFixed(1), class: 'bar' });
+      const t = document.createElementNS(ns, 'title');
+      t.textContent = `${d.day} (UTC day)\n${fmtInt(d.cycles)} cycles` + (d.top.length ? '\nTop apps:\n' + d.top.map(([id, c]) => `  ${m.ids.get(id)?.short || m.appLabel(id)}: ${fmtCycles(c)}`).join('\n') : '\nNo records this day');
+      r.append(t);
+    });
+    const labelAt = [0, Math.floor(days.length / 2), days.length - 1];
+    for (const i of [...new Set(labelAt)]) {
+      el('text', { x: (padL + i * bw + bw / 2).toFixed(1), y: String(H - 4), 'text-anchor': i === 0 ? 'start' : i === days.length - 1 ? 'end' : 'middle', class: 'ax' }, days[i].day);
+    }
+    return svg as unknown as SVGElement;
+  }
+
+  // ---------- data tab ----------
+
+  private chips!: HTMLElement;
+
+  private dataTab(): HTMLElement[] {
+    this.chips = h('div', { class: 'cats' });
+    this.renderChips();
+    const out: HTMLElement[] = [this.chips];
+    const cat = this.cat!;
+    if (cat.kind === 'table') {
+      const t = this.art!.model.tables.find((x) => x.index === cat.index);
+      if (t) out.push(...this.tableView(t));
+    } else {
+      out.push(...this.extraView(cat.id));
+    }
     return out;
   }
 
-  private cached(id: string, make: () => ResultTable): ResultTable {
-    let t = this.tableCache.get(id);
-    if (!t) {
-      t = make();
-      this.tableCache.set(id, t);
+  private renderChips() {
+    if (!this.chips) return;
+    clear(this.chips);
+    for (const t of this.mainTables()) {
+      const cat: Cat = { kind: 'table', index: t.index };
+      this.chips.append(h('button', { type: 'button', class: `cat-chip${this.sameCat(cat, this.cat) ? ' on' : ''}`, title: t.known?.description ?? '', onclick: () => this.openData(cat) },
+        t.name, h('b', {}, fmtInt(t.rows.length))));
     }
-    return t;
+    const items = this.moreItems();
+    const inMore = items.find((x) => this.sameCat(x.cat, this.cat));
+    const wrap = h('div', { class: 'more-wrap' });
+    wrap.append(h('button', { type: 'button', class: `cat-chip more${inMore ? ' on' : ''}`, 'aria-expanded': String(this.moreOpen), onclick: () => { this.moreOpen = !this.moreOpen; this.renderChips(); } },
+      inMore ? inMore.label : 'More', ' ▾'));
+    if (this.moreOpen) {
+      wrap.append(h('ul', { class: 'more-menu', role: 'menu' }, items.map((x) => h('li', {}, h('button', { type: 'button', role: 'menuitem', class: this.sameCat(x.cat, this.cat) ? 'on' : '', onclick: () => this.openData(x.cat) },
+        h('span', {}, x.label), x.count !== undefined ? h('b', {}, fmtInt(x.count)) : null)))));
+    }
+    this.chips.append(wrap);
   }
 
-  /** Columns for a SRUM table view: ids first, then names, then the rest. */
-  private tableResult(t: SrumTable, rows: SrumRow[], withApp: boolean, title?: string): ResultTable {
+  private columnsFor(t: SrumTable): Column[] {
     const cols: Column[] = [];
     const lead = ['AutoIncId', 'TimeStamp'];
     for (const k of lead) {
       const c = t.columns.find((x) => x.key === k);
       if (c) cols.push({ key: c.key, label: c.label, mono: c.mono });
     }
-    if (t.linksApps) {
-      if (withApp) cols.push({ key: '@app', label: 'App' });
-      cols.push({ key: '@user', label: 'User' });
-    }
+    if (t.linksApps) cols.push({ key: '@app', label: 'App' }, { key: '@user', label: 'User' });
     for (const c of t.columns) if (!lead.includes(c.key)) cols.push({ key: c.key, label: c.label, mono: c.mono });
+    return cols;
+  }
+
+  private tableView(t: SrumTable): HTMLElement[] {
+    const m = this.art!.model;
+    const cols = this.columnsFor(t);
     const notes = [...(t.known?.notes ?? [])];
     if (t.linksApps) notes.push('App and User are looked up from AppId and UserId in SruDbIdMapTable. AppId and UserId are also shown as stored.');
-    const ext = this.art?.model.pairing?.extensions.get(t.ese.name.toUpperCase());
-    return {
-      title: title ?? t.name,
-      subtitle: `${t.ese.name}${ext ? ` · ${ext}` : ''}`,
-      columns: cols,
-      notes,
-      rows: rows.map((r) => this.rowOf(t, r)),
+    const head = h('div', { class: 'pathbar' }, h('h1', {}, t.name), h('div', { class: 'sub' }, `${t.ese.name}${t.known ? ' · ' + t.known.description : ''}`));
+    const out: HTMLElement[] = [head];
+    if (notes.length) out.push(h('ul', { class: 'notes' }, notes.map((n) => h('li', {}, n))));
+    const probe: ResultTable = { title: '', columns: cols, rows: t.rows.slice(0, 200).map((r) => ({ key: r.key, cells: t.cells(r) })) };
+    const banner = tzBanner(tablesZones(probe));
+    if (banner) out.push(banner);
+
+    // Filters
+    const q = h('input', { type: 'search', class: 'filter', placeholder: 'Search rows', 'aria-label': 'Search rows', value: this.filter });
+    q.addEventListener('input', () => { this.filter = q.value; this.page = 0; this.renderRows(t, cols); });
+    const tools = h('div', { class: 'tools wrap-tools' }, q);
+    if (t.linksApps) {
+      const appSel = h('select', { class: 'sel', 'aria-label': 'Filter by app' }, h('option', { value: '' }, `App: any (${fmtInt(t.byApp.size)})`));
+      const appIds = [...t.byApp.keys()].sort((a, b) => (m.ids.get(a)?.short || m.appLabel(a)).localeCompare(m.ids.get(b)?.short || m.appLabel(b)));
+      for (const id of appIds) {
+        const label = m.ids.get(id)?.short || m.appLabel(id);
+        const o = h('option', { value: String(id), title: m.appLabel(id) }, `${label} (${fmtInt(t.byApp.get(id)!.length)})`);
+        if (String(id) === this.appFilter) o.selected = true;
+        appSel.append(o);
+      }
+      appSel.addEventListener('change', () => { this.appFilter = appSel.value; this.page = 0; this.renderRows(t, cols); });
+      const userSel = h('select', { class: 'sel', 'aria-label': 'Filter by user' }, h('option', { value: '' }, 'User: any'));
+      for (const uid of [...t.byUser.keys()].sort((a, b) => (t.byUser.get(b)!.length - t.byUser.get(a)!.length))) {
+        const o = h('option', { value: String(uid) }, `${m.userLabel(uid)} (${fmtInt(t.byUser.get(uid)!.length)})`);
+        if (String(uid) === this.userFilter) o.selected = true;
+        userSel.append(o);
+      }
+      userSel.addEventListener('change', () => { this.userFilter = userSel.value; this.page = 0; this.renderRows(t, cols); });
+      tools.append(appSel, userSel);
+    }
+    if (t.ese.column('TimeStamp')) {
+      const mk = (label: string, val: string, set: (v: string) => void) => {
+        const i = h('input', { type: 'date', class: 'date', value: val, 'aria-label': label });
+        i.addEventListener('change', () => { set(i.value); this.page = 0; this.renderRows(t, cols); });
+        return h('label', { class: 'muted small' }, label, ' ', i);
+      };
+      tools.append(mk('From', this.from, (v) => { this.from = v; }), mk('To', this.to, (v) => { this.to = v; }), h('span', { class: 'muted small' }, '(UTC days)'));
+    }
+    tools.append(h('span', { class: 'count' }), h('span', { class: 'pager' }));
+    out.push(tools, h('div', { class: 'table-wrap full' }));
+    queueMicrotask(() => this.renderRows(t, cols));
+    return out;
+  }
+
+  private filteredSrumRows(t: SrumTable): SrumRow[] {
+    let rows = this.appFilter ? t.byApp.get(Number(this.appFilter)) ?? [] : t.rows;
+    if (this.userFilter) rows = rows.filter((r) => String(r.userId) === this.userFilter);
+    if (this.from || this.to) {
+      rows = rows.filter((r) => {
+        const d = Number.isNaN(r.ts) ? '' : oleToString(r.ts).slice(0, 10);
+        return !!d && (!this.from || d >= this.from) && (!this.to || d <= this.to);
+      });
+    }
+    const f = this.filter.trim().toLowerCase();
+    if (f) rows = rows.filter((r) => Object.values(t.cells(r)).some((v) => v.toLowerCase().includes(f)));
+    if (this.sort) {
+      const { key, dir } = this.sort;
+      rows = rows.slice().sort((a, b) => dir * cmp(t.cells(a)[key] ?? '', t.cells(b)[key] ?? ''));
+    }
+    return rows;
+  }
+
+  private renderRows(t: SrumTable, cols: Column[]) {
+    const rows = this.filteredSrumRows(t);
+    this.paint({ title: t.name, columns: cols, rows: [] }, rows.length, t.rows.length, (from, to) => rows.slice(from, to).map((r) => ({ key: r.key, cells: t.cells(r) })), () => this.renderRows(t, cols));
+  }
+
+  /** Draw the current page of a table plus its count and pager. */
+  private paint(t: ResultTable, total: number, all: number, pageRows: (from: number, to: number) => Row[], redraw: () => void) {
+    const pages = Math.max(1, Math.ceil(total / PAGE));
+    if (this.page >= pages) this.page = pages - 1;
+    const slice = pageRows(this.page * PAGE, (this.page + 1) * PAGE);
+    const wrap = this.content.querySelector('.table-wrap');
+    if (wrap) {
+      clear(wrap);
+      wrap.append(this.renderTable(t, slice, all, redraw));
+    }
+    const count = this.content.querySelector('.count');
+    if (count) count.textContent = total === all ? `${fmtInt(all)} records` : `${fmtInt(total)} of ${fmtInt(all)} records`;
+    const pager = this.content.querySelector('.pager');
+    if (pager) {
+      clear(pager);
+      if (pages > 1) {
+        pager.append(
+          h('button', { type: 'button', class: 'btn small', disabled: this.page === 0, onclick: () => { this.page--; redraw(); } }, 'Previous'),
+          h('span', { class: 'count' }, ` ${fmtInt(this.page * PAGE + 1)}–${fmtInt(Math.min(total, (this.page + 1) * PAGE))} `),
+          h('button', { type: 'button', class: 'btn small', disabled: this.page >= pages - 1, onclick: () => { this.page++; redraw(); } }, 'Next'),
+        );
+      }
+    }
+  }
+
+  private renderTable(t: ResultTable, rows: Row[], all: number, redraw: () => void): HTMLElement {
+    if (!all) return h('p', { class: 'empty' }, 'Nothing to show here.');
+    if (!rows.length) return h('p', { class: 'empty' }, 'No records match the filters.');
+    const probe: ResultTable = { ...t, rows };
+    const thead = h('thead', {}, h('tr', {}, t.columns.map((c) => {
+      const active = this.sort?.key === c.key;
+      return h('th', { scope: 'col', 'aria-sort': active ? (this.sort!.dir === 1 ? 'ascending' : 'descending') : undefined },
+        h('button', {
+          type: 'button',
+          onclick: () => {
+            this.sort = active && this.sort!.dir === 1 ? { key: c.key, dir: -1 } : active ? null : { key: c.key, dir: 1 };
+            this.page = 0;
+            redraw();
+          },
+        }, hasValues(probe, c.key) ? tzLabel(c.label, c.tz) : splitTz(c.label).text, active ? (this.sort!.dir === 1 ? ' ▲' : ' ▼') : ''));
+    })));
+    const tbody = h('tbody');
+    for (const r of rows) {
+      const tr = h('tr', { class: r.tone || '' });
+      if (r.goto?.artifactId === 'app') {
+        const id = Number(r.goto.nodeId);
+        tr.classList.add('clickable');
+        tr.title = 'Open this app\'s records';
+        tr.addEventListener('click', () => { const a = this.art?.model.apps().find((x) => x.id === id); if (a) this.openApp(a); });
+      }
+      for (const c of t.columns) {
+        const v = r.cells[c.key] ?? '';
+        const shown = v.length > 300 ? v.slice(0, 300) + ' …' : v;
+        tr.append(h('td', { class: c.mono ? 'mono' : '', title: v.length > 60 ? v.slice(0, 2000) : undefined }, shown));
+      }
+      tbody.append(tr);
+    }
+    return h('table', {}, thead, tbody);
+  }
+
+  // ---------- extra views (More menu) ----------
+
+  private extraView(id: string): HTMLElement[] {
+    let t = this.extraCache.get(id);
+    if (!t) {
+      t = id === 'apps' ? this.appsResult() : id === 'users' ? this.usersResult() : id === 'idmap' ? this.idMapResult() : id === 'deleted' ? this.deletedResult() : this.infoResult();
+      this.extraCache.set(id, t);
+    }
+    const out: HTMLElement[] = [h('div', { class: 'pathbar' }, h('h1', {}, t.title), t.subtitle ? h('div', { class: 'sub' }, t.subtitle) : null)];
+    if (t.notes?.length) out.push(h('ul', { class: 'notes' }, t.notes.map((n) => h('li', {}, n))));
+    const banner = tzBanner(tablesZones(t));
+    if (banner) out.push(banner);
+    const q = h('input', { type: 'search', class: 'filter', placeholder: 'Search rows', 'aria-label': 'Search rows', value: this.filter });
+    const tt = t;
+    const redraw = () => {
+      const f = this.filter.trim().toLowerCase();
+      let rows = f ? tt.rows.filter((r) => Object.values(r.cells).some((v) => v.toLowerCase().includes(f))) : tt.rows;
+      if (this.sort) {
+        const { key, dir } = this.sort;
+        rows = rows.slice().sort((a, b) => dir * cmp(a.cells[key] ?? '', b.cells[key] ?? ''));
+      }
+      this.paint(tt, rows.length, tt.rows.length, (a, b) => rows.slice(a, b), redraw);
     };
+    q.addEventListener('input', () => { this.filter = q.value; this.page = 0; redraw(); });
+    out.push(h('div', { class: 'tools wrap-tools' }, q, h('span', { class: 'count' }), h('span', { class: 'pager' })), h('div', { class: 'table-wrap full' }));
+    queueMicrotask(redraw);
+    return out;
   }
 
-  private rowOf(t: SrumTable, r: SrumRow): Row {
-    return { key: r.key, cells: t.cells(r), bytes: r.rec.data, tone: r.deleted ? 'deleted' : undefined };
-  }
-
-  private appsResult(networkOnly = false): ResultTable {
+  private appsResult(): ResultTable {
     const m = this.art!.model;
-    const apps = m.apps().slice().sort((a, b) => b.received - a.received || b.rows - a.rows).filter((a) => !networkOnly || a.sent || a.received);
-    const net = m.tables.find((t) => t.known?.guid === '{973F5D5C-1D90-4944-BE8E-24B94231A174}');
+    const apps = m.apps().slice().sort((a, b) => b.received - a.received || b.rows - a.rows);
     return {
-      title: networkOnly ? 'Data used per app' : 'All apps and services',
-      subtitle: networkOnly ? 'Totals of BytesSent and BytesRecvd from Network data usage' : `${apps.length} apps and services that appear in SRUM tables`,
-      notes: [
-        'Totals are added up by ForensicChef from the rows of each table. First seen and Last seen are the earliest and latest TimeStamp of those rows.',
-        'Double-click a row (or press Enter) to open the app.',
-      ],
+      title: 'All apps and services',
+      subtitle: `${apps.length} apps and services that appear in SRUM tables`,
+      notes: ['Totals are added up by ForensicChef from the records of each table. First seen and Last seen are the earliest and latest TimeStamp of those records. Click a row to open its records.'],
       columns: [
         { key: 'name', label: 'Name' },
         { key: 'type', label: 'Type' },
         { key: 'id', label: 'AppId' },
         { key: 'sent', label: 'Bytes sent' },
         { key: 'received', label: 'Bytes received' },
-        ...(networkOnly ? [{ key: 'netrows', label: 'Network rows' }] : [{ key: 'focus', label: 'In focus (seconds)' }, { key: 'rows', label: 'Rows' }]),
+        { key: 'focus', label: 'In focus (seconds)' },
+        { key: 'rows', label: 'Records' },
         { key: 'first', label: 'First seen (UTC)', mono: true },
         { key: 'last', label: 'Last seen (UTC)', mono: true },
         { key: 'full', label: 'Full name', mono: true },
@@ -412,12 +629,10 @@ export class SrumApp {
           received: String(a.received),
           focus: a.inFocusS ? String(a.inFocusS) : '',
           rows: String(a.rows),
-          netrows: net ? String(a.perTable.get(net) ?? 0) : '',
           first: Number.isFinite(a.first) ? oleToString(a.first) : '',
           last: Number.isFinite(a.last) ? oleToString(a.last) : '',
           full: m.appLabel(a.id),
         },
-        bytes: a.info?.raw ?? undefined,
         goto: { artifactId: 'app', nodeId: String(a.id) },
       })),
     };
@@ -429,20 +644,19 @@ export class SrumApp {
     return {
       title: 'Users',
       subtitle: p ? `Names from ${p.fileName} (ProfileList) where it has the SID; well-known SIDs are named by Windows convention` : 'Well-known SIDs are named by Windows convention. Load the SOFTWARE hive from the same computer to add user names.',
-      notes: ['Rows, Apps, First seen and Last seen are counted by ForensicChef from all SRUM tables.'],
+      notes: ['Records, Apps, First seen and Last seen are counted by ForensicChef from all SRUM tables.'],
       columns: [
         { key: 'id', label: 'UserId' },
         { key: 'sid', label: 'SID', mono: true },
         { key: 'name', label: 'Name' },
         { key: 'profile', label: 'Profile path (SOFTWARE)' },
-        { key: 'rows', label: 'Rows' },
+        { key: 'rows', label: 'Records' },
         { key: 'apps', label: 'Apps' },
         { key: 'first', label: 'First seen (UTC)', mono: true },
         { key: 'last', label: 'Last seen (UTC)', mono: true },
       ],
       rows: m.users().map((u) => {
         const sid = m.userSid(u.id);
-        const info = m.ids.get(u.id);
         return {
           key: `user:${u.id}`,
           cells: {
@@ -455,7 +669,6 @@ export class SrumApp {
             first: Number.isFinite(u.first) ? oleToString(u.first) : '',
             last: Number.isFinite(u.last) ? oleToString(u.last) : '',
           },
-          bytes: info?.raw ?? undefined,
         };
       }),
     };
@@ -466,7 +679,7 @@ export class SrumApp {
     return {
       title: 'ID map (SruDbIdMapTable)',
       subtitle: 'IdType 0 program, 1 service, 2 app package, 3 user SID',
-      notes: ['Programs, services and packages are stored as UTF-16 text; user SIDs as binary SIDs. Dates inside program names (for example "!!svchost.exe!2045/05/31:04:32:22!…") are part of the stored text and are not interpreted.'],
+      notes: ['Dates inside program names (for example "!!svchost.exe!2045/05/31:04:32:22!…") are part of the stored text and are not interpreted.'],
       columns: [
         { key: 'index', label: 'IdIndex' },
         { key: 'type', label: 'IdType' },
@@ -477,7 +690,6 @@ export class SrumApp {
       rows: [...m.ids.values()].map((x) => ({
         key: `id:${x.index}`,
         cells: { index: String(x.index), type: String(x.type), tname: x.typeName, text: x.text, size: x.raw ? String(x.raw.length) : '' },
-        bytes: x.raw ?? undefined,
       })),
     };
   }
@@ -488,26 +700,20 @@ export class SrumApp {
     for (const t of m.tables) {
       for (const r of t.deletedRows) {
         const c = t.cells(r);
-        rows.push({
-          key: r.key,
-          cells: { table: t.name, auto: c.AutoIncId ?? '', ts: c.TimeStamp ?? '', app: c['@app'] ?? '', user: c['@user'] ?? '', size: String(r.rec.data.length) },
-          bytes: r.rec.data,
-          tone: 'deleted',
-          details: [['Table', `${t.name} (${t.ese.name})`], ...t.columns.map((col) => [col.label, c[col.key] ?? ''] as [string, string]), ['App', c['@app'] ?? ''], ['User', c['@user'] ?? '']],
-        });
+        rows.push({ key: r.key, cells: { table: t.name, auto: c.AutoIncId ?? '', ts: c.TimeStamp ?? '', app: c['@app'] ?? '', user: c['@user'] ?? '', size: String(r.rec.data.length) }, tone: 'deleted' });
       }
     }
     return {
       title: 'Deleted records',
       subtitle: 'Records flagged deleted in the database pages but not yet overwritten',
-      notes: ['These are shown as found. A deleted record can be incomplete; check its bytes in the hex pane.'],
+      notes: ['Shown as found. A deleted record can be incomplete.'],
       columns: [
         { key: 'table', label: 'Table' },
         { key: 'auto', label: 'AutoIncId' },
         { key: 'ts', label: 'TimeStamp (UTC)', mono: true },
         { key: 'app', label: 'App' },
         { key: 'user', label: 'User' },
-        { key: 'size', label: 'Record size' },
+        { key: 'size', label: 'Record size (bytes)' },
       ],
       rows,
     };
@@ -520,23 +726,23 @@ export class SrumApp {
     const [lo, hi] = m.range();
     const pairs: [string, string][] = [];
     for (const s of art.sources) {
-      pairs.push([`${s.role}`, s.file.path]);
-      pairs.push(['  Size', `${s.file.size.toLocaleString('en-US')} bytes`]);
-      pairs.push(['  SHA-256 at load', s.sha256AtLoad]);
-      pairs.push(['  SHA-256 after parsing', `${s.sha256AtCheck ?? ''}${s.unchanged === undefined ? '' : s.unchanged ? ' (unchanged)' : ' (DIFFERENT)'}`]);
+      pairs.push([s.role, s.file.path]);
+      pairs.push(['  Size', `${fmtInt(s.file.size)} bytes`]);
+      pairs.push(['  SHA-256', s.sha256AtLoad]);
+      if (s.unchanged === false) pairs.push(['  WARNING', `The file changed while it was being read. SHA-256 after parsing: ${s.sha256AtCheck}`]);
     }
     pairs.push(['ESE format', `0x${hd.formatVersion.toString(16).toUpperCase()}, revision ${hd.formatRevision}`]);
     pairs.push(['Page size', `${hd.pageSize} bytes`]);
     pairs.push(['Database state', hd.stateName]);
     pairs.push(['Tables', String(m.tables.length)]);
-    pairs.push(['Rows', m.tables.reduce((n, t) => n + t.rows.length, 0).toLocaleString('en-US')]);
-    pairs.push(['Deleted records found', m.tables.reduce((n, t) => n + t.deletedRows.length, 0).toLocaleString('en-US')]);
+    pairs.push(['Records', fmtInt(m.tables.reduce((n, t) => n + t.rows.length, 0))]);
+    pairs.push(['Deleted records found', fmtInt(m.tables.reduce((n, t) => n + t.deletedRows.length, 0))]);
     pairs.push(['Earliest TimeStamp (UTC)', Number.isFinite(lo) ? oleToString(lo) : '']);
     pairs.push(['Latest TimeStamp (UTC)', Number.isFinite(hi) ? oleToString(hi) : '']);
     const p = m.pairing;
     pairs.push(['SOFTWARE pairing', p ? `${p.fileName}: ${p.matchedSids} of ${m.sidsSeen().size} SRUM user SIDs found in ProfileList` : 'Not loaded (optional). Open the SOFTWARE hive from the same computer to add user names.']);
-    const notes = ['Pick an app on the left to see all its SRUM rows, or open a bookmark for a whole table.'];
-    if (hd.state !== 3) notes.unshift('The database was not shut down cleanly. Recent records may still be in the ESE log files (SRUxxxxx.log), which ForensicChef does not apply yet.');
+    const notes: string[] = [];
+    if (hd.state !== 3) notes.push('The database was not shut down cleanly. Recent records may still be in the ESE log files (SRUxxxxx.log), which ForensicChef does not apply yet.');
     if (m.db.warnings.length) notes.push(`Reader notes: ${m.db.warnings.slice(0, 5).join('; ')}${m.db.warnings.length > 5 ? ` (+${m.db.warnings.length - 5} more)` : ''}`);
     return {
       title: 'Database information',
@@ -547,205 +753,7 @@ export class SrumApp {
     };
   }
 
-  // ---------- content ----------
-
-  private renderContent() {
-    clear(this.content);
-    this.current = undefined;
-    const art = this.art;
-    if (!art || this.view.kind === 'welcome') {
-      this.content.append(this.welcome());
-      return;
-    }
-    if (this.view.kind === 'bookmark') {
-      const id = this.view.id;
-      const b = this.bookmarks().find((x) => x.id === id);
-      if (!b) return;
-      const t = this.cached(id, () => b.build());
-      this.content.append(...this.tableView(t, true));
-      return;
-    }
-    // App view
-    const v = this.view;
-    const m = art.model;
-    const a = m.apps().find((x) => x.id === v.appId);
-    if (!a) return;
-    const tables = [...a.perTable.keys()].sort((x, y) => x.index - y.index);
-    const tab = tables.find((t) => t.index === v.tab) ?? tables[0];
-    const full = m.appLabel(a.id);
-    const stats: HTMLElement[] = [];
-    const stat = (label: string, value: string, title?: string, tz?: boolean) =>
-      stats.push(h('div', { class: 'stat', title: title ?? '' }, h('b', {}, value, tz && value ? tzChip('utc') : null), h('span', {}, label)));
-    if (a.received || a.sent) {
-      stat('Received', fmtBytes(a.received), `${a.received.toLocaleString('en-US')} bytes, total of BytesRecvd`);
-      stat('Sent', fmtBytes(a.sent), `${a.sent.toLocaleString('en-US')} bytes, total of BytesSent`);
-    }
-    if (a.inFocusS) stat('In focus', fmtSeconds(a.inFocusS), `${a.inFocusS.toLocaleString('en-US')} seconds, total of InFocusS`);
-    stat('Rows', a.rows.toLocaleString('en-US'));
-    stat('First seen', Number.isFinite(a.first) ? oleToString(a.first) : '', 'Earliest TimeStamp of this app\'s rows', true);
-    stat('Last seen', Number.isFinite(a.last) ? oleToString(a.last) : '', 'Latest TimeStamp of this app\'s rows', true);
-    const headEl = h('div', { class: 'apphead' },
-      h('h1', {}, a.label),
-      h('div', { class: 'app-full mono' }, full),
-      h('div', { class: 'muted small' }, `${a.info?.typeName ?? 'Unknown type'} · AppId ${a.id}${a.info ? ` · IdBlob ${a.info.raw?.length ?? 0} bytes` : ''}`),
-      h('div', { class: 'stats' }, stats),
-      h('p', { class: 'muted small' }, 'Totals are added up by ForensicChef from this app\'s rows.'),
-    );
-    const tabs = h('div', { class: 'tabs', role: 'tablist' }, tables.map((t) => h('button', {
-      type: 'button',
-      role: 'tab',
-      class: `tab${t === tab ? ' on' : ''}`,
-      'aria-selected': String(t === tab),
-      onclick: () => { this.view = { kind: 'app', appId: a.id, tab: t.index }; this.resetTableState(); this.renderContent(); },
-    }, t.name, h('span', { class: 'n' }, (a.perTable.get(t) ?? 0).toLocaleString('en-US')))));
-    const rows = tab.byApp.get(a.id) ?? [];
-    const result = this.cached(`app:${a.id}:${tab.index}`, () => this.tableResult(tab, rows, false, `${tab.name} for ${a.label}`));
-    this.content.append(headEl, tabs, ...this.tableView(result, false));
-  }
-
-  private filteredRows(t: ResultTable): Row[] {
-    let rows = t.rows;
-    const f = this.filter.trim().toLowerCase();
-    if (this.userFilter) rows = rows.filter((r) => r.cells['@user'] === this.userFilter);
-    if (f) rows = rows.filter((r) => Object.values(r.cells).some((v) => v.toLowerCase().includes(f)));
-    if (this.sort) {
-      const { key, dir } = this.sort;
-      rows = rows.slice().sort((a, b) => dir * cmp(a.cells[key] ?? '', b.cells[key] ?? ''));
-    }
-    return rows;
-  }
-
-  private tableView(t: ResultTable, showTitle: boolean): HTMLElement[] {
-    this.current = t;
-    const out: HTMLElement[] = [];
-    if (showTitle) out.push(h('div', { class: 'pathbar' }, h('h1', {}, t.title), t.subtitle ? h('div', { class: 'sub' }, t.subtitle) : null));
-    if (t.notes?.length) out.push(h('ul', { class: 'notes' }, t.notes.map((n) => h('li', {}, n))));
-    const banner = tzBanner(tablesZones(t));
-    if (banner) out.push(banner);
-    const filterInput = h('input', { type: 'search', class: 'filter', placeholder: 'Filter rows', 'aria-label': 'Filter rows', value: this.filter });
-    filterInput.addEventListener('input', () => { this.filter = filterInput.value; this.page = 0; this.renderTableOnly(); });
-    const tools = h('div', { class: 'tools' }, filterInput);
-    if (t.columns.some((c) => c.key === '@user')) {
-      const users = [...new Set(t.rows.map((r) => r.cells['@user']).filter(Boolean))].sort();
-      if (users.length > 1) {
-        const sel = h('select', { class: 'user-sel', 'aria-label': 'Filter by user' }, h('option', { value: '' }, 'All users'));
-        for (const u of users) {
-          const o = h('option', { value: u }, u);
-          if (u === this.userFilter) o.selected = true;
-          sel.append(o);
-        }
-        sel.addEventListener('change', () => { this.userFilter = sel.value; this.page = 0; this.renderTableOnly(); });
-        tools.append(sel);
-      }
-    }
-    tools.append(h('span', { class: 'count' }), h('span', { class: 'pager' }));
-    out.push(tools);
-    out.push(h('div', { class: 'table-wrap' }));
-    out.push(h('div', { class: 'bottom' },
-      h('div', { class: 'pane' }, h('h3', {}, 'Decoded'), h('div', { class: 'details' })),
-      h('div', { class: 'pane' }, h('h3', {}, 'Hex'), h('pre', { class: 'hex', 'aria-label': 'Hex view' }))));
-    queueMicrotask(() => this.renderTableOnly());
-    return out;
-  }
-
-  private renderTableOnly() {
-    const t = this.current;
-    if (!t) return;
-    const rows = this.filteredRows(t);
-    const pages = Math.max(1, Math.ceil(rows.length / PAGE));
-    if (this.page >= pages) this.page = pages - 1;
-    const slice = rows.slice(this.page * PAGE, (this.page + 1) * PAGE);
-    const wrap = this.content.querySelector('.table-wrap');
-    if (wrap) {
-      clear(wrap);
-      wrap.append(this.renderTable(t, slice));
-    }
-    const count = this.content.querySelector('.count');
-    if (count) count.textContent = rows.length === t.rows.length ? `${t.rows.length.toLocaleString('en-US')} rows` : `${rows.length.toLocaleString('en-US')} of ${t.rows.length.toLocaleString('en-US')} rows`;
-    const pager = this.content.querySelector('.pager');
-    if (pager) {
-      clear(pager);
-      if (pages > 1) {
-        pager.append(
-          h('button', { type: 'button', class: 'btn small', disabled: this.page === 0, onclick: () => { this.page--; this.renderTableOnly(); } }, 'Previous'),
-          h('span', { class: 'count' }, ` Rows ${(this.page * PAGE + 1).toLocaleString('en-US')}–${Math.min(rows.length, (this.page + 1) * PAGE).toLocaleString('en-US')} `),
-          h('button', { type: 'button', class: 'btn small', disabled: this.page >= pages - 1, onclick: () => { this.page++; this.renderTableOnly(); } }, 'Next'),
-        );
-      }
-    }
-    this.renderSelection();
-  }
-
-  private renderTable(t: ResultTable, rows: Row[]): HTMLElement {
-    if (!t.rows.length) return h('p', { class: 'empty' }, 'Nothing to show here.');
-    if (!rows.length) return h('p', { class: 'empty' }, 'No rows match the filter.');
-    const thead = h('thead', {}, h('tr', {}, t.columns.map((c) => {
-      const active = this.sort?.key === c.key;
-      return h('th', { scope: 'col', 'aria-sort': active ? (this.sort!.dir === 1 ? 'ascending' : 'descending') : undefined },
-        h('button', {
-          type: 'button',
-          onclick: () => {
-            this.sort = active && this.sort!.dir === 1 ? { key: c.key, dir: -1 } : active ? null : { key: c.key, dir: 1 };
-            this.page = 0;
-            this.renderTableOnly();
-          },
-        }, hasValues(t, c.key) ? tzLabel(c.label, c.tz) : splitTz(c.label).text, active ? (this.sort!.dir === 1 ? ' ▲' : ' ▼') : ''));
-    })));
-    const tbody = h('tbody');
-    for (const r of rows) {
-      const tr = h('tr', { class: [r.tone || '', r.key === this.selectedRowKey ? 'sel' : ''].join(' ').trim(), tabindex: '0' });
-      tr.addEventListener('click', () => this.selectRow(r));
-      tr.addEventListener('dblclick', () => this.follow(r));
-      tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') { if (r.goto) this.follow(r); else this.selectRow(r); } });
-      for (const c of t.columns) {
-        const v = r.cells[c.key] ?? '';
-        const shown = v.length > 300 ? v.slice(0, 300) + ' …' : v;
-        tr.append(h('td', { class: c.mono ? 'mono' : '', title: v.length > 60 ? v.slice(0, 2000) : undefined }, shown));
-      }
-      tbody.append(tr);
-    }
-    return h('table', {}, thead, tbody);
-  }
-
-  private follow(r: Row) {
-    if (r.goto?.artifactId === 'app') this.showApp(Number(r.goto.nodeId));
-  }
-
-  private selectRow(r: Row) {
-    this.selectedRowKey = r.key;
-    this.content.querySelectorAll('tr.sel').forEach((x) => x.classList.remove('sel'));
-    const t = this.current;
-    if (!t) return;
-    const rows = this.filteredRows(t).slice(this.page * PAGE, (this.page + 1) * PAGE);
-    const idx = rows.indexOf(r);
-    this.content.querySelectorAll('tbody tr')[idx]?.classList.add('sel');
-    this.renderSelection();
-  }
-
-  private renderSelection() {
-    const details = this.content.querySelector('.details');
-    const hexPane = this.content.querySelector('.hex');
-    const t = this.current;
-    if (!details || !hexPane || !t) return;
-    clear(details);
-    hexPane.textContent = '';
-    const r = t.rows.find((x) => x.key === this.selectedRowKey);
-    if (!r) {
-      details.append(h('p', { class: 'muted' }, 'Select a row to see every field.'));
-      return;
-    }
-    const pairs: [string, string][] = r.details || t.columns.map((c) => [c.label, r.cells[c.key] ?? '']);
-    const dl = h('dl');
-    for (const [k, v] of pairs) dl.append(h('dt', {}, v ? tzLabel(k) : splitTz(k).text), h('dd', {}, v));
-    details.append(dl);
-    if (r.tone === 'deleted') details.append(h('p', { class: 'warn small' }, 'Flagged deleted in the database. Values may be partial.'));
-    if (r.goto?.artifactId === 'app') {
-      const g = r;
-      details.append(h('button', { type: 'button', class: 'btn small', onclick: () => this.follow(g) }, 'Open app'));
-    }
-    hexPane.textContent = r.bytes ? hexDump(r.bytes) : 'No raw bytes for this row.';
-    if (r.bytes) hexPane.setAttribute('title', `${r.bytes.length} bytes (record data as stored)${r.bytes.length <= 32 ? `: ${hex(r.bytes)}` : ''}`);
-  }
+  // ---------- welcome and status ----------
 
   private welcome(): HTMLElement {
     const c = this.plugin.card;
@@ -761,7 +769,6 @@ export class SrumApp {
       h('ul', { class: 'promises' },
         h('li', {}, 'Runs fully offline. The page blocks all network requests.'),
         h('li', {}, 'Evidence files are only read, never modified.'),
-        h('li', {}, 'Every file is hashed (SHA-256) at load and re-checked after parsing.'),
         h('li', {}, 'Times are shown as stored and never converted.')));
   }
 
@@ -775,20 +782,11 @@ export class SrumApp {
     const art = this.art;
     if (!art) return;
     const main = art.sources[0];
-    const ok = art.sources.every((s) => s.unchanged);
-    this.statusBar.append(h('span', { class: `mono ${ok ? 'ok' : 'warn'}`, title: art.sources.map((s) => `${s.file.path}: ${s.sha256AtLoad}`).join('\n') },
-      `${main.file.name} · SHA-256 ${main.sha256AtLoad.slice(0, 16)}… · ${ok ? 'unchanged' : 'CHECK FAILED'}`));
+    const failed = art.sources.some((s) => s.unchanged === false);
+    this.statusBar.append(h('span', { class: `mono ${failed ? 'warn' : ''}`, title: art.sources.map((s) => `${s.file.path}: ${s.sha256AtLoad}`).join('\n') },
+      `${main.file.name} · SHA-256 ${main.sha256AtLoad.slice(0, 16)}…${failed ? ' · CHECK FAILED' : ''}`));
     for (const s of art.status()) this.statusBar.append(h('span', { class: s.tone || '' }, s.label));
   }
-}
-
-function preferredTab(tables: SrumTable[]): SrumTable {
-  const order = ['Network data usage', 'App resource usage', 'App timeline'];
-  for (const n of order) {
-    const t = tables.find((x) => x.name === n);
-    if (t) return t;
-  }
-  return tables[0];
 }
 
 function cmp(a: string, b: string): number {
@@ -801,6 +799,10 @@ function cmp(a: string, b: string): number {
   return a < b ? -1 : 1;
 }
 
+function fmtInt(n: number): string {
+  return n.toLocaleString('en-US');
+}
+
 export function fmtBytes(n: number): string {
   if (!n) return '0 B';
   const u = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -810,8 +812,24 @@ export function fmtBytes(n: number): string {
   return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
 }
 
+function fmtCycles(n: number): string {
+  const u: [number, string][] = [[1e12, 'T'], [1e9, 'G'], [1e6, 'M'], [1e3, 'K']];
+  for (const [d, s] of u) if (n >= d) return `${(n / d).toFixed(n / d >= 100 ? 0 : 1)} ${s}`;
+  return String(Math.round(n));
+}
+
 function fmtSeconds(s: number): string {
   const hh = Math.floor(s / 3600);
   const mm = Math.floor((s % 3600) / 60);
-  return hh ? `${hh} h ${mm} m` : mm ? `${mm} m ${s % 60} s` : `${s} s`;
+  return hh ? `${fmtInt(hh)} h ${mm} m` : mm ? `${mm} m ${s % 60} s` : `${s} s`;
+}
+
+// Keep the KNOWN_TABLES import used for documentation of the category order.
+void KNOWN_TABLES;
+
+/** Bar fill set through CSSOM (inline style attributes are blocked by the page's CSP). */
+function barFill(pct: number): HTMLElement {
+  const i = document.createElement('i');
+  i.style.width = `${Math.max(1, pct).toFixed(1)}%`;
+  return i;
 }

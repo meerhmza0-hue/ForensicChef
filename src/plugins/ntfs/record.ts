@@ -132,6 +132,7 @@ export function parseFileRecord(raw: Uint8Array, fixups = true): FileRecord | un
         } else if (!a.nonResident || a.startVcn === 0n) {
           const ads: AdsInfo = { name: a.name, size, resident: !a.nonResident };
           if (res && a.valueLength! <= 4096 && /zone\.identifier|smartscreen/i.test(a.name)) ads.text = zoneText(bytes.subarray(a.valueOffset!, a.valueOffset! + a.valueLength!));
+          else if (a.nonResident && /zone\.identifier|smartscreen/i.test(a.name)) ads.text = '(Not in $MFT: this stream is stored in clusters outside the record)';
           rec.ads.push(ads);
         }
         break;

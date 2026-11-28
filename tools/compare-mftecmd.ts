@@ -8,6 +8,9 @@
  *        [--mft <$MFT> --mft-csv <MFTECmd $MFT csv>]
  *        [--i30 <$I30> --i30-csv <MFTECmd $I30 csv>]
  *        [--boot <$Boot> --boot-csv <MFTECmd $Boot csv>]
+ *        [--dump <entry,entry,...>]   (attributes of these records, with --mft)
+ *
+ * With --i30 and --mft but no --i30-csv, each $I30 entry is checked against $MFT.
  *
  * Rows are matched on entry, sequence, parent entry and file name. For each
  * matched row every shared field is compared after light normalising
@@ -21,6 +24,8 @@ import type { EvidenceFile } from '../src/core/plugin';
 import { MftTable } from '../src/plugins/ntfs/mft';
 import { parseI30, i30Table } from '../src/plugins/ntfs/i30';
 import { parseBootSector } from '../src/plugins/ntfs/boot';
+import { parseFileRecord } from '../src/plugins/ntfs/record';
+import { attrName } from '../src/plugins/ntfs/structs';
 
 const EXAMPLES = 8;
 
@@ -112,10 +117,12 @@ const clip = (s: string) => (s.length > 90 ? s.slice(0, 90) + '…' : s);
 const bool = (s: string) => (/^(true|yes)$/i.test(s) ? 'yes' : /^(false|no)$/i.test(s) ? 'no' : s.toLowerCase());
 const num = (s: string) => (s === '' ? '0' : s.replace(/^0+(?=\d)/, ''));
 const time = (s: string) => s.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
-const flags = (s: string) => s.split(/[|,]/).map((x) => x.trim().toLowerCase().replace(/[^a-z0-9]/g, '')).filter(Boolean).sort().join('|');
+const flags = (s: string) => s.replace(/\s*\(index view\)/gi, '').replace(/^none$/i, '').split(/[|,]/).map((x) => x.trim().toLowerCase().replace(/[^a-z0-9]/g, '')).filter(Boolean).sort().join('|');
 const hexOnly = (s: string) => s.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
 const text = (s: string) => s.replace(/\u0000/g, '').replace(/\s+/g, ' ').trim();
-const path = (s: string) => s.replace(/^\.\\?/, '').replace(/\\+$/, '').toLowerCase();
+const path = (s: string) => (/^\.\\PathUnknown\\/i.test(s) ? '' : s).replace(/^\.\\?/, '').replace(/\\+$/, '').toLowerCase();
+/** "27 4E 04 62" (stored bytes) and "6204-4E27" (number) compare equal. */
+const serialNorm = (s: string) => (/\s/.test(s.trim()) ? s.trim().split(/\s+/).reverse().join('') : s).replace(/[^0-9a-fA-F]/g, '').toUpperCase();
 const nameType = (s: string) => {
   const t = s.replace(/\s*\(DOS name.*\)$/, '').toLowerCase().replace(/[^a-z]/g, '');
   return t === 'windowsanddos' ? 'doswindows' : t;
@@ -175,7 +182,7 @@ function compareFields(fields: { name: string; i: number; ours: string; norm: (s
   }
 }
 
-async function compareMft(mftPath: string, csvPath: string, lines: string[]) {
+async function compareMft(mftPath: string, csvPath: string, lines: string[]): Promise<MftTable> {
   const t0 = Date.now();
   const f = nodeFile(mftPath);
   const m = await MftTable.open(f);
@@ -188,7 +195,8 @@ async function compareMft(mftPath: string, csvPath: string, lines: string[]) {
   const key = (e: string, s: string, p: string, n: string) => `${e}|${s}|${p}|${n.toLowerCase()}`;
   const index = new Map<string, number | number[]>();
   for (let i = 0; i < m.count; i++) {
-    const k = key(m.cell(i, 'entry'), m.cell(i, 'seq'), m.cell(i, 'parentEntry'), m.cell(i, 'name'));
+    const ads = m.cell(i, 'isAds') === 'Yes';
+    const k = key(m.cell(i, 'entry'), m.cell(i, 'seq'), ads ? 'ads' : m.cell(i, 'parentEntry'), m.cell(i, 'name'));
     const had = index.get(k);
     if (had === undefined) index.set(k, i);
     else if (Array.isArray(had)) had.push(i);
@@ -198,13 +206,13 @@ async function compareMft(mftPath: string, csvPath: string, lines: string[]) {
   const t = new Tally();
   let header: string[] | undefined;
   let fields: { name: string; i: number; ours: string; norm: (s: string) => string }[] = [];
-  let ie = -1, is = -1, ip = -1, iname = -1;
-  let theirs = 0, onlyTheirs = 0;
+  let ie = -1, is = -1, ip = -1, iname = -1, iads = -1;
+  let theirs = 0, onlyTheirs = 0, adsRepeats = 0;
   for await (const row of csvRows(csvPath)) {
     if (!header) {
       header = row;
       ie = colIndex(header, ['EntryNumber']); is = colIndex(header, ['SequenceNumber']);
-      ip = colIndex(header, ['ParentEntryNumber']); iname = colIndex(header, ['FileName']);
+      ip = colIndex(header, ['ParentEntryNumber']); iname = colIndex(header, ['FileName']); iads = colIndex(header, ['IsAds']);
       fields = MFT_FIELDS.map((x) => ({ name: x.theirs[0], i: colIndex(header!, x.theirs), ours: x.ours, norm: x.norm }));
       const missing = fields.filter((x) => x.i < 0).map((x) => x.name);
       lines.push(`- MFTECmd columns: ${header.join(', ')}`);
@@ -213,11 +221,13 @@ async function compareMft(mftPath: string, csvPath: string, lines: string[]) {
     }
     if (row.length < 3) continue;
     theirs++;
-    const k = key(row[ie], row[is], row[ip] ?? '', row[iname] ?? '');
+    const theirAds = bool(row[iads] ?? '') === 'yes';
+    const k = key(row[ie], row[is], theirAds ? 'ads' : row[ip] ?? '', row[iname] ?? '');
     const hit = index.get(k);
     let i = -1;
     if (typeof hit === 'number') { if (!matched[hit]) i = hit; }
     else if (Array.isArray(hit)) i = hit.find((x) => !matched[x]) ?? -1;
+    if (i < 0 && theirAds && hit !== undefined) { adsRepeats++; continue; }
     if (i < 0) {
       onlyTheirs++;
       t.add('Row only in MFTECmd', `entry ${row[ie]}-${row[is]} parent ${row[ip]} "${clip(row[iname] ?? '')}"`);
@@ -230,10 +240,11 @@ async function compareMft(mftPath: string, csvPath: string, lines: string[]) {
   for (let i = 0; i < m.count; i++) {
     if (matched[i]) continue;
     onlyOurs++;
-    t.add('Row only in ForensicChef', `entry ${m.cell(i, 'entry')}-${m.cell(i, 'seq')} parent ${m.cell(i, 'parentEntry')} "${clip(m.cell(i, 'name'))}"${m.cell(i, 'note') ? ` (${m.cell(i, 'note')})` : ''}`);
+    t.add(`Row only in ForensicChef${m.cell(i, 'note') ? ` (${m.cell(i, 'note').replace(/entry \d+/, 'entry N')})` : ''}`, `entry ${m.cell(i, 'entry')}-${m.cell(i, 'seq')} parent ${m.cell(i, 'parentEntry')} "${clip(m.cell(i, 'name'))}"${m.cell(i, 'note') ? ` (${m.cell(i, 'note')})` : ''}`);
   }
-  lines.push(`- MFTECmd rows: ${theirs.toLocaleString('en-US')}; matched ${(theirs - onlyTheirs).toLocaleString('en-US')}; only in MFTECmd ${onlyTheirs.toLocaleString('en-US')}; only in ForensicChef ${onlyOurs.toLocaleString('en-US')}`, `- Total time ${((Date.now() - t0) / 1000).toFixed(1)} s`, '');
+  lines.push(`- MFTECmd rows: ${theirs.toLocaleString('en-US')}; matched ${(theirs - onlyTheirs - adsRepeats).toLocaleString('en-US')}; ADS rows MFTECmd repeats for each extra hard link ${adsRepeats.toLocaleString('en-US')}; only in MFTECmd ${onlyTheirs.toLocaleString('en-US')}; only in ForensicChef ${onlyOurs.toLocaleString('en-US')}`, `- Total time ${((Date.now() - t0) / 1000).toFixed(1)} s`, '');
   t.write(lines);
+  return m;
 }
 
 async function compareI30(i30Path: string, csvPath: string, lines: string[]) {
@@ -308,8 +319,8 @@ async function compareBoot(bootPath: string, csvPath: string, lines: string[]) {
     ['$MFT cluster', ['MftClusterBlockNumber'], String(b.mftCluster ?? ''), num],
     ['File record size', ['MftEntrySize'], String(b.mftRecordSize ?? ''), num],
     ['Index record size', ['IndexEntrySize'], String(b.indexRecordSize ?? ''), num],
-    ['Volume serial', ['VolumeSerialNumber'], b.serial ?? '', hexOnly],
-    ['Volume serial (32-bit)', ['VolumeSerialNumber32'], b.serial32 ?? '', hexOnly],
+    ['Volume serial (MFTECmd shows the stored bytes, ForensicChef the number)', ['VolumeSerialNumber'], b.serial ?? '', serialNorm],
+    ['Volume serial, 32-bit', ['VolumeSerialNumber32'], b.serial32 ?? '', serialNorm],
   ];
   lines.push('| Field | MFTECmd | ForensicChef | Same |', '|---|---|---|---|');
   for (const [label, names, ours, norm] of checks) {
@@ -318,6 +329,44 @@ async function compareBoot(bootPath: string, csvPath: string, lines: string[]) {
   }
   lines.push('', `MFTECmd columns: ${header.join(', ')}`, '', 'All ForensicChef boot fields:', '');
   for (const x of b.fields) lines.push(`- 0x${x.offset.toString(16).toUpperCase()} ${x.name}: ${x.value} (${x.raw})`);
+  lines.push('');
+}
+
+/** $I30 has no MFTECmd baseline when MFTECmd fails on it: check each entry against the $MFT instead. */
+async function i30VsMft(i30Path: string, m: MftTable, lines: string[]) {
+  const f = nodeFile(i30Path);
+  const bytes = await f.read();
+  f.close();
+  const res = parseI30(bytes, 4096);
+  lines.push('## $I30 checked against $MFT', '', `- File: \`${i30Path}\`; ${res.blocks} INDX blocks (${res.badFixups} failed the update sequence check), ${res.entries.length} entries, ${res.entries.filter((e) => e.fromSlack).length} from slack`, '- Each entry is looked up in $MFT by entry number and name. Times in an index entry are a copy Windows updates less often, so they are listed, not judged.', '');
+  lines.push('| Offset | Slack | Entry-seq | Name | In $MFT | $MFT seq / in use | Parent (index → $MFT) | Index created | $MFT FN created |', '|---|---|---|---|---|---|---|---|---|');
+  for (const e of res.entries) {
+    const rows = e.file.entry < m.records ? m.rowsOf(e.file.entry) : [];
+    const lc = e.fn.name.toLowerCase();
+    const hit = rows.find((i) => m.cell(i, 'name').toLowerCase() === lc || m.cell(i, 'nameType').toLowerCase().endsWith(`(dos name ${lc})`));
+    const seq = e.file.entry < m.records ? m.cell(rows[0] ?? -1, 'seq') : '';
+    lines.push(`| 0x${e.offset.toString(16).toUpperCase()} | ${e.fromSlack ? 'yes' : 'no'} | ${e.file.entry}-${e.file.seq} | ${e.fn.name.replace(/\|/g, '\\|')} | ${hit !== undefined ? 'name found' : 'name not found'} | ${hit !== undefined ? `${m.cell(hit, 'seq')} / ${m.cell(hit, 'inUse')}` : seq} | ${e.fn.parent.entry}-${e.fn.parent.seq} → ${hit !== undefined ? `${m.cell(hit, 'parentEntry')}-${m.cell(hit, 'parentSeq')}` : ''} | ${i30Table('x', 'x', { blocks: 0, badFixups: 0, entries: [e] }).cell(0, 'c')} | ${hit !== undefined ? m.cell(hit, 'fn0') : ''} |`);
+  }
+  lines.push('');
+}
+
+/** Attributes of chosen records and of their extension records, for looking into differences. */
+async function dumpEntries(mftPath: string, m: MftTable, entries: number[], lines: string[]) {
+  const f = nodeFile(mftPath);
+  const rs = m.recordSize;
+  lines.push('## Record dump', '');
+  for (const e of entries) {
+    const recs = [e, ...[...m.baseOf].filter(([, b]) => b === e).map(([x]) => x)];
+    for (const r of recs) {
+      const raw = await f.readRange(r * rs, rs);
+      const rec = parseFileRecord(raw);
+      if (!rec) { lines.push(`- entry ${r}: not a FILE record`); continue; }
+      lines.push(`- entry ${r}${r !== e ? ` (extension of ${e})` : ''}: seq ${rec.seq}, flags ${rec.flags}, links ${rec.links}, base ${rec.base.entry}-${rec.base.seq}, fixups ${rec.fixupOk ? 'ok' : 'FAILED'}`);
+      for (const a of rec.attrs) lines.push(`  - ${attrName(a.type)}${a.name ? ` "${a.name}"` : ''} ${a.nonResident ? `non-resident VCN ${a.startVcn}-${a.lastVcn} real ${a.realSize} alloc ${a.allocatedSize}` : `resident ${a.valueLength} bytes`}`);
+      lines.push(`  - ForensicChef rows: ${m.rowsOf(e).map((i) => `"${m.cell(i, 'name')}" size ${m.cell(i, 'size')} links ${m.cell(i, 'links')}`).join('; ')}`);
+    }
+  }
+  f.close();
   lines.push('');
 }
 
@@ -330,7 +379,11 @@ async function main() {
   for (const p of evidence) before.set(p, await sha256Of(p));
   if (opt('boot') && opt('boot-csv')) await compareBoot(opt('boot')!, opt('boot-csv')!, lines);
   if (opt('i30') && opt('i30-csv')) await compareI30(opt('i30')!, opt('i30-csv')!, lines);
-  if (opt('mft') && opt('mft-csv')) await compareMft(opt('mft')!, opt('mft-csv')!, lines);
+  if (opt('mft') && opt('mft-csv')) {
+    const m = await compareMft(opt('mft')!, opt('mft-csv')!, lines);
+    if (opt('i30') && !opt('i30-csv')) await i30VsMft(opt('i30')!, m, lines);
+    if (opt('dump')) await dumpEntries(opt('mft')!, m, opt('dump')!.split(',').map(Number), lines);
+  }
   lines.push('## Evidence hashes', '', '| File | SHA-256 before | After |', '|---|---|---|');
   for (const p of evidence) {
     const after = await sha256Of(p);

@@ -23,7 +23,7 @@ export const MFT_COLUMNS: Column[] = [
   { key: 'name', label: 'File name' },
   { key: 'ext', label: 'Extension' },
   { key: 'size', label: 'File size', mono: true },
-  { key: 'links', label: 'Links', mono: true },
+  { key: 'links', label: 'Link count (record header)', mono: true },
   { key: 'dir', label: 'Directory' },
   { key: 'hasAds', label: 'Has ADS' },
   { key: 'isAds', label: 'Is ADS' },
@@ -56,6 +56,7 @@ const BAD_FIXUP = 1;
 const BAAD = 2;
 const EXTENSION = 4;
 const NO_FN = 8;
+const FREE_EXTENSION = 16;
 
 export class MftTable implements LazyTable {
   readonly id = 'mft';
@@ -165,12 +166,18 @@ export class MftTable implements LazyTable {
     if (!rec.fixupOk) { this.misc[i] |= BAD_FIXUP; this.badFixups++; }
     if (rec.signature === 'BAAD') { this.misc[i] |= BAAD; this.baad++; }
     // Attributes in an extension record belong to its base record.
+    // A freed extension record keeps its old base reference and stale
+    // attributes: it is listed on its own row, never merged.
     let owner = i;
     if (rec.base.entry !== 0 && rec.base.entry < this.records && rec.base.entry !== i) {
-      owner = rec.base.entry;
-      this.misc[i] |= EXTENSION;
-      this.extensions++;
-      this.baseOf.set(i, owner);
+      this.baseOf.set(i, rec.base.entry);
+      if (rec.flags & 1) {
+        owner = rec.base.entry;
+        this.misc[i] |= EXTENSION;
+        this.extensions++;
+      } else {
+        this.misc[i] |= FREE_EXTENSION;
+      }
     }
     if (owner === i && rec.si) {
       this.si[i * 4] = rec.si.created;
@@ -357,6 +364,7 @@ export class MftTable implements LazyTable {
         if (m & BAAD) out.push('Signature BAAD (Windows marked the record bad)');
         if (m & BAD_FIXUP) out.push('Update sequence check failed (torn or partial write)');
         if (m & NO_FN) out.push('No $FILE_NAME attribute');
+        if (m & FREE_EXTENSION) out.push(`Extension record not in use (its base reference is entry ${this.baseOf.get(r)})`);
         return out.join('; ');
       }
     }

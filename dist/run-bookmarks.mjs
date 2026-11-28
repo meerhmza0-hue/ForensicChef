@@ -1154,8 +1154,7 @@ var userAssist = {
           focusTime = `${Math.floor(ms / 36e5)}h ${Math.floor(ms % 36e5 / 6e4)}m ${Math.floor(ms % 6e4 / 1e3)}s`;
           last = filetimeToString(filetimeFromBytes(d, 60));
         } else if (d.length >= 16) {
-          const c = dv2.getUint32(4, true);
-          runs = String(c >= 5 ? c - 5 : c);
+          runs = String(dv2.getUint32(4, true));
           last = filetimeToString(filetimeFromBytes(d, 8));
         }
         rows.push(
@@ -1182,7 +1181,10 @@ var userAssist = {
         { key: "lastRun", label: "Last run (UTC)", mono: true }
       ],
       rows,
-      ["Value names are ROT13-decoded. Known folder GUIDs are shown as their usual paths."],
+      [
+        "Value names are ROT13-decoded. Known folder GUIDs are shown as their usual paths.",
+        "Run count is the number exactly as stored. In the older 16-byte format (XP/Vista) the counter is commonly read as stored minus 5; that adjustment is not applied here."
+      ],
       path
     );
   }

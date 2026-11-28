@@ -79,3 +79,44 @@ export function pathIcon(paths: string[], size = 16): SVGSVGElement {
   }
   return svg;
 }
+
+/**
+ * Fill a `.busy` box with a step description and a progress bar. A missing
+ * fraction shows a moving (indeterminate) bar. An empty message hides it.
+ */
+export function showProgress(box: HTMLElement, msg: string, fraction?: number): void {
+  box.classList.toggle('hidden', !msg);
+  if (!msg) return;
+  let label = box.querySelector<HTMLElement>('.busy-msg');
+  let bar = box.querySelector<HTMLElement>('.busy-bar');
+  let pct = box.querySelector<HTMLElement>('.busy-pct');
+  if (!label || !bar || !pct) {
+    box.textContent = '';
+    label = document.createElement('div');
+    label.className = 'busy-msg';
+    const row = document.createElement('div');
+    row.className = 'busy-row';
+    bar = document.createElement('div');
+    bar.className = 'busy-bar';
+    bar.setAttribute('role', 'progressbar');
+    bar.append(document.createElement('i'));
+    pct = document.createElement('span');
+    pct.className = 'busy-pct';
+    row.append(bar, pct);
+    box.append(label, row);
+  }
+  label.textContent = msg;
+  const fill = bar.firstElementChild as HTMLElement;
+  if (fraction === undefined || !Number.isFinite(fraction)) {
+    bar.classList.add('indeterminate');
+    bar.removeAttribute('aria-valuenow');
+    fill.style.width = '';
+    pct.textContent = '';
+  } else {
+    const v = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
+    bar.classList.remove('indeterminate');
+    bar.setAttribute('aria-valuenow', String(v));
+    fill.style.width = `${v}%`;
+    pct.textContent = `${v}%`;
+  }
+}

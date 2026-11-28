@@ -1,6 +1,6 @@
 import type { ArtifactPlugin, Column, EvidenceFile, ResultTable, Row } from '../core/plugin';
 import { context, fromFile, loadEvidence, verifySources } from '../core/loader';
-import { clear, h, icon, pathIcon } from './dom';
+import { clear, h, icon, pathIcon, showProgress } from './dom';
 import { brandLink, networkBlocked } from './chrome';
 import { themeToggle } from './theme';
 import { hasValues, splitTz, tablesZones, tzBanner, tzChip, tzLabel } from './tz';
@@ -112,9 +112,9 @@ export class SrumApp {
     }, { signal });
   }
 
-  private setBusy(msg: string) {
-    this.busy.textContent = msg;
-    this.busy.classList.toggle('hidden', !msg);
+  /** Show a step description with a progress bar (indeterminate when no fraction is given). */
+  private setBusy(msg: string, fraction?: number) {
+    showProgress(this.busy, msg, fraction);
   }
 
   private toast(msg: string, tone: 'ok' | 'warn') {
@@ -133,7 +133,7 @@ export class SrumApp {
       const msgs: string[] = [];
       let tone: 'ok' | 'warn' = 'ok';
       if (ese.length) {
-        const res = await loadEvidence([this.plugin], [ese[0], ...software], (m) => this.setBusy(m));
+        const res = await loadEvidence([this.plugin], [ese[0], ...software], (m, f) => this.setBusy(m, f));
         if (this.life.signal.aborted) return;
         if (res.errors.length) {
           tone = 'warn';
@@ -282,7 +282,7 @@ export class SrumApp {
     const link = (label: string, fn: () => void, title?: string) => h('button', { type: 'button', class: 'linkish', title: title ?? '', onclick: fn }, label);
 
     const summary = h('div', { class: 'dgrid g4' },
-      card('Database', h('div', { class: 'big' }, art.title), h('div', { class: 'sub' }, `${fmtBytes(art.sources[0].file.size)} · ${hd.stateName.toLowerCase()}`)),
+      card('Database', h('div', { class: 'big' }, art.title), h('div', { class: 'sub' }, fmtBytes(art.sources[0].file.size) + (hd.state === 3 ? '' : ` · ${hd.stateName.toLowerCase()}`))),
       card('Data covers', h('div', { class: 'big mid' }, Number.isFinite(lo) ? oleToString(lo) : '—', Number.isFinite(lo) ? tzChip('utc') : null),
         h('div', { class: 'sub' }, Number.isFinite(hi) ? `to ${oleToString(hi)} · ${days} days` : '')),
       card('Users', h('div', { class: 'big' }, link(fmtInt(users.length), () => this.openData({ kind: 'extra', id: 'users' }))),
@@ -333,7 +333,7 @@ export class SrumApp {
     );
 
     return h('div', { class: 'dash' },
-      h('div', { class: 'tznote' }, tzChip('utc'), ' Times are stored by Windows as UTC and shown unchanged. Days in charts are UTC days.'),
+      h('div', { class: 'tznote' }, tzChip('utc'), ' Times are stored by Windows as UTC.'),
       summary,
       h('div', { class: 'dgrid g2' },
         card('Record counts', counts),
@@ -775,10 +775,8 @@ export class SrumApp {
   private renderStatus() {
     clear(this.statusBar);
     const offline = networkBlocked();
-    this.statusBar.append(
-      h('span', { class: offline ? 'ok' : 'warn' }, offline ? '● Offline: network blocked by page policy' : '● Network policy missing'),
-      h('span', {}, 'Read-only'),
-    );
+    if (!offline) this.statusBar.append(h('span', { class: 'warn' }, '● Network policy missing'));
+    this.statusBar.append(h('span', {}, 'Read-only'));
     const art = this.art;
     if (!art) return;
     const main = art.sources[0];

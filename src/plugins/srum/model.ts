@@ -61,8 +61,21 @@ export class SrumTable {
     });
   }
 
-  /** Column ids used for linking rows to apps, users and time. */
-  load() {
+  loadSync() {
+    for (const add of this.adders()) add();
+  }
+
+  /** Read all rows, calling `tick` with the running count every 1,024 records. */
+  async load(tick?: (n: number) => void | Promise<void>) {
+    let n = 0;
+    for (const add of this.adders()) {
+      add();
+      if (tick && (++n & 1023) === 0) await tick(n);
+    }
+  }
+
+  /** One step per record (live, then deleted); each step files the row by app, user and time. */
+  private *adders(): Generator<() => void> {
     const appCol = this.ese.column('AppId');
     const userCol = this.ese.column('UserId');
     const tsCol = this.ese.column('TimeStamp');
@@ -80,8 +93,8 @@ export class SrumTable {
       if (!Number.isNaN(appId)) push(this.byApp, appId, row);
       if (!Number.isNaN(userId)) push(this.byUser, userId, row);
     };
-    for (const r of this.ese.records()) add(r, false);
-    for (const r of this.ese.deletedRecords()) add(r, true);
+    for (const r of this.ese.records()) yield () => add(r, false);
+    for (const r of this.ese.deletedRecords()) yield () => add(r, true);
   }
 
   get linksApps(): boolean {
@@ -230,18 +243,50 @@ export class SrumModel {
   private appCache?: AppSummary[];
   pairing?: Pairing;
 
-  constructor(bytes: Uint8Array) {
+  /** Read the whole database at once (tests and tools). The page uses `open`. */
+  constructor(bytes: Uint8Array, deferTables = false) {
     this.db = new EseDb(bytes);
     this.idMapTable = this.db.table('SruDbIdMapTable');
     if (!this.idMapTable) throw new Error('Not a SRUM database: SruDbIdMapTable is missing');
     this.loadIds();
+    if (!deferTables) for (const st of this.dataTables()) { st.loadSync(); this.tables.push(st); }
+  }
+
+  /**
+   * Read the database table by table, reporting progress and pausing now and
+   * then so the page can repaint. `progress` gets a step text and a 0..1
+   * fraction of the tables read.
+   */
+  static async open(bytes: Uint8Array, progress?: (msg: string, fraction: number) => void | Promise<void>): Promise<SrumModel> {
+    await progress?.('Reading ESE catalog and SruDbIdMapTable…', 0);
+    const m = new SrumModel(bytes, true);
+    const list = m.dataTables();
+    for (let k = 0; k < list.length; k++) {
+      const st = list[k];
+      const label = `Parsing ${st.name} (table ${k + 1} of ${list.length})`;
+      await progress?.(`${label}…`, k / list.length);
+      let last = performance.now();
+      await st.load(async (n) => {
+        const now = performance.now();
+        if (now - last < 80) return;
+        last = now;
+        await progress?.(`${label}: ${n.toLocaleString('en-US')} records…`, k / list.length);
+      });
+      m.tables.push(st);
+    }
+    await progress?.('Building app and user summaries…', 1);
+    m.apps();
+    return m;
+  }
+
+  private dataTables(): SrumTable[] {
+    const out: SrumTable[] = [];
     let i = 0;
     for (const t of this.db.tables()) {
       if (t.name.startsWith('MSys') || t.name === 'SruDbIdMapTable' || t.name === 'SruDbCheckpointTable') continue;
-      const st = new SrumTable(this, i++, t);
-      st.load();
-      this.tables.push(st);
+      out.push(new SrumTable(this, i++, t));
     }
+    return out;
   }
 
   private loadIds() {

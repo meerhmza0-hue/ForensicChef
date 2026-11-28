@@ -1,6 +1,6 @@
 import type { ArtifactPlugin, Bookmark, EvidenceFile, GotoRef, OpenedArtifact, ResultTable, Row, TreeNode } from '../core/plugin';
 import { fromFile, loadEvidence } from '../core/loader';
-import { clear, h, icon, pathIcon } from './dom';
+import { clear, h, icon, pathIcon, showProgress } from './dom';
 import { brandLink, networkBlocked } from './chrome';
 import { themeToggle } from './theme';
 import { hasValues, PROPERTY_COLUMN, splitTz, tablesZones, tzBanner, tzChip, tzLabel } from './tz';
@@ -176,7 +176,7 @@ export class App {
   private async openEvidence(files: EvidenceFile[], how: string) {
     this.setBusy(`Reading ${files.length} file${files.length === 1 ? '' : 's'}…`);
     try {
-      const res = await loadEvidence(this.plugins, files, (m) => this.setBusy(m));
+      const res = await loadEvidence(this.plugins, files, (m, f) => this.setBusy(m, f));
       if (this.life.signal.aborted) return;
       this.artifacts.push(...res.opened);
       this.renderSide();
@@ -196,9 +196,9 @@ export class App {
     }
   }
 
-  private setBusy(msg: string) {
-    this.busy.textContent = msg;
-    this.busy.classList.toggle('hidden', !msg);
+  /** Show a step description with a progress bar (indeterminate when no fraction is given). */
+  private setBusy(msg: string, fraction?: number) {
+    showProgress(this.busy, msg, fraction);
   }
 
   private toast(msg: string, tone: 'ok' | 'warn') {
@@ -671,10 +671,8 @@ export class App {
   private renderStatus() {
     clear(this.statusBar);
     const offline = networkBlocked();
-    this.statusBar.append(
-      h('span', { class: offline ? 'ok' : 'warn' }, offline ? '● Offline: network blocked by page policy' : '● Network policy missing'),
-      h('span', {}, 'Read-only'),
-    );
+    if (!offline) this.statusBar.append(h('span', { class: 'warn' }, '● Network policy missing'));
+    this.statusBar.append(h('span', {}, 'Read-only'));
     const art = this.current.art;
     if (art) {
       const hive = art.sources[0];

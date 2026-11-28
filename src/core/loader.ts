@@ -53,7 +53,7 @@ export interface LoadResult {
 export async function loadEvidence(
   plugins: ArtifactPlugin[],
   files: EvidenceFile[],
-  onProgress?: (msg: string) => void,
+  onProgress?: (msg: string, fraction?: number) => void,
 ): Promise<LoadResult> {
   let remaining = files.slice();
   const claims: Claim[] = [];
@@ -74,8 +74,10 @@ export async function loadEvidence(
     const plugin = plugins.find((p) => p.id === c.pluginId)!;
     onProgress?.(`Parsing ${c.primary.path}…`);
     try {
-      const art = await plugin.open(c, context);
-      onProgress?.(`Verifying hashes for ${c.primary.path}…`);
+      const ctx: PluginContext = { ...context, progress: onProgress ? async (m, f) => { onProgress(m, f); await nextFrame(); } : undefined };
+      const art = await plugin.open(c, ctx);
+      onProgress?.(`Verifying SHA-256 of ${c.primary.path}…`, 0.97);
+      await nextFrame();
       await verifySources(art);
       opened.push(art);
     } catch (e) {
@@ -92,4 +94,9 @@ export async function verifySources(art: OpenedArtifact): Promise<void> {
     s.sha256AtCheck = await sha256Hex(fresh);
     s.unchanged = s.sha256AtCheck === s.sha256AtLoad;
   }
+}
+
+/** Let the page repaint (so progress shows) before more work runs. */
+export function nextFrame(): Promise<void> {
+  return new Promise((r) => setTimeout(r, 0));
 }

@@ -90,7 +90,7 @@ export class DiskApp extends NtfsApp {
       h('tbody', {}, vols.map((p) => h('tr', {}, h('td', {}, `${p.scheme} #${p.index}`), h('td', {}, p.volume!.boot.fs), h('td', { class: 'mono' }, p.volume!.boot.serial32 ?? ''), h('td', {}, p.volume!.how)))))
       : h('p', { class: 'muted' }, art.boots.length ? 'The loaded boot sectors did not match a partition start or size.' : 'Load a partition\'s boot sector (for NTFS, $Boot) to see its volume serial here. LNK files and Prefetch record that serial.')));
     boxes.push(card('MountedDevices values', h('div', { class: 'sub' }, 'What Windows stores for each partition under SYSTEM\\MountedDevices. Search for these bytes in the Registry viewer to see which drive letter or volume GUID used the partition.'),
-      h('table', { class: 'mini' }, h('tbody', {}, art.parts.filter((p) => p.mounted).map((p) => h('tr', {}, h('td', { class: 'wrap' }, `${p.scheme} #${p.index} ${p.name || p.typeName}`), h('td', { class: 'mono wrap' }, p.mounted)))))));
+      h('table', { class: 'mini' }, h('tbody', {}, art.parts.filter((p) => p.mounted).map((p) => h('tr', {}, h('td', { class: 'wrap third' }, `${p.scheme} #${p.index} ${p.name || p.typeName}`), h('td', { class: 'mono wrap' }, p.mounted)))))));
     return h('div', { class: 'dash' }, summary, h('div', { class: 'dgrid g2' }, ...boxes));
   }
 

@@ -308,7 +308,7 @@ export class SrumModel {
   appLabel(id: number): string {
     if (Number.isNaN(id)) return '';
     const x = this.ids.get(id);
-    return x ? x.text || `(empty ${x.typeName.toLowerCase()} entry ${id})` : `(id ${id} not in id map)`;
+    return x ? x.text : `(id ${id} not in id map)`;
   }
 
   userSid(id: number): string {

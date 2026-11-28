@@ -16,7 +16,7 @@ import { decodeValue, typeName } from '../registry/values';
 
 export type CatId =
   | 'assoc' | 'unassoc' | 'programs' | 'shortcuts' | 'driverBinaries' | 'driverPackages'
-  | 'devicePnps' | 'deviceContainers' | 'other';
+  | 'devicePnps' | 'deviceContainers' | 'leftover' | 'other';
 
 export interface AmRow {
   key: RegKey;
@@ -158,7 +158,59 @@ export class AmcacheModel {
       if (c.id === 'unassoc') rows = rows.filter((r) => !this.programsById.has(r.cells.ProgramId ?? ''));
       this.categories.push({ ...c, rows, columns: this.columnsFor(c.keyName, rows), notes: this.notesFor(c.id) });
     }
-    this.categories.push(this.otherKeys());
+    this.categories.push(this.leftover(), this.otherKeys());
+  }
+
+  /** Bytes in the file after the end the hive header declares. */
+  get tailBytes(): number {
+    return Math.max(0, this.hive.r.length - this.hive.declaredEnd);
+  }
+
+  /**
+   * Keys in hbins left in the file after the declared end of the hive (from
+   * when the hive was bigger). Windows no longer counts them as part of the
+   * hive, so they are listed apart and marked, never mixed with live data.
+   */
+  private leftover(): AmCategory {
+    const rows: AmRow[] = [];
+    if (this.tailBytes >= 4096) {
+      const whole = new Hive(this.hive.r.bytes, true);
+      for (const c of whole.cells()) {
+        if (c.abs < this.hive.declaredEnd || whole.r.ascii(c.abs + 4, 2) !== 'nk') continue;
+        const k = whole.keyAt(c.rel, true);
+        if (!k) continue;
+        const parent = this.hive.keyAt(k.parentOffset);
+        const r = this.rowFor(k, parent?.name ?? '');
+        // A leftover value's data cell may since have been reused for other data.
+        // Text that is clearly not text is shown as hex instead of as garbled characters.
+        for (const v of k.values()) {
+          const n = valueName(v);
+          if ((v.type === 1 || v.type === 2) && /[\u0000-\u001f\uffff\ufffd]/.test(r.cells[n] ?? '')) {
+            r.cells[n] = `hex: ${Array.from(v.data(), (x) => x.toString(16).padStart(2, '0')).join(' ')}`;
+          }
+        }
+        r.cells['@parent'] = parent ? parent.path : `(cell 0x${k.parentOffset.toString(16)})`;
+        r.cells['@offset'] = `0x${c.abs.toString(16)}`;
+        const pid = r.cells.ProgramId ?? '';
+        r.cells['@program'] = this.programsById.get(pid)?.cells.Name ?? '';
+        rows.push(r);
+      }
+    }
+    const cols = this.columnsFor('InventoryApplicationFile', rows).filter((c) => c.key !== '@key');
+    cols.splice(1, 0, { key: '@parent', label: 'Parent key', mono: true }, { key: '@key', label: 'Key name', mono: true });
+    cols.push({ key: '@offset', label: 'File offset', mono: true });
+    return {
+      id: 'leftover',
+      name: 'Leftover after hive end',
+      keyName: 'InventoryApplicationFile',
+      description: 'Old keys found in the file after the point where the hive header says the hive ends',
+      columns: cols,
+      rows,
+      notes: [
+        `The hive header says the hive ends at file offset 0x${this.hive.declaredEnd.toString(16)}, but the file has ${this.tailBytes.toLocaleString('en-US')} more bytes. These keys were found there, left over from when the hive was bigger.`,
+        'Windows no longer counts them as part of the hive. They are not in the other categories or counts. Values may point to cells that were since reused, so some are missing or garbled; text that is not readable is shown as "hex: …".',
+      ],
+    };
   }
 
   private columnsFor(keyName: string, rows: AmRow[]): Column[] {

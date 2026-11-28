@@ -350,7 +350,7 @@ export class AmcacheApp {
     })));
     const tbody = h('tbody');
     for (const { row, src } of rows) {
-      const tr = h('tr');
+      const tr = h('tr', { class: c.id === 'leftover' ? 'deleted' : '' });
       if (c.id === 'programs') {
         tr.classList.add('clickable');
         tr.title = 'Open this program\'s files';
@@ -382,6 +382,7 @@ export class AmcacheApp {
     pairs.push(['Hive last written', lw ? [lw, tzChip('utc')] : '']);
     pairs.push(['Sequence numbers', `${b.primarySeq} / ${b.secondarySeq}${b.dirty ? ' (not equal: the hive was not closed cleanly)' : ''}`]);
     pairs.push(['Format version', `${b.major}.${b.minor}`]);
+    if (m.tailBytes) pairs.push(['Data after the hive end', `${fmtInt(m.tailBytes)} bytes after file offset 0x${m.hive.declaredEnd.toString(16)} (${fmtInt(m.category('leftover')?.rows.length ?? 0)} leftover keys found there)`]);
     if (art.recovery) pairs.push(['Transaction logs', art.recovery.applied ? 'Applied to an in-memory copy' : 'Loaded, nothing newer to apply']);
     const keys = h('table', { class: 'mini' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Key under Root'), h('th', {}, 'Subkeys'), h('th', {}, 'Values'), h('th', {}, 'Shown in'))),

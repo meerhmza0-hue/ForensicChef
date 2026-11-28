@@ -426,7 +426,13 @@ export class SrumApp {
       const c = t.columns.find((x) => x.key === k);
       if (c) cols.push({ key: c.key, label: c.label, mono: c.mono });
     }
-    if (t.linksApps) cols.push({ key: '@app', label: 'App' }, { key: '@user', label: 'User' });
+    if (t.linksApps) {
+      cols.push({ key: '@app', label: 'App' });
+      // Split out of "!!name!date!hash!rest" ids, as SrumECmd does (ExeInfoDescription, ExeTimestamp).
+      if (t.exeColumns.desc) cols.push({ key: '@appdesc', label: 'App description' });
+      if (t.exeColumns.ts) cols.push({ key: '@appts', label: 'App timestamp (UTC)', mono: true });
+      cols.push({ key: '@user', label: 'User' });
+    }
     for (const c of t.columns) if (!lead.includes(c.key)) cols.push({ key: c.key, label: c.label, mono: c.mono });
     return cols;
   }
@@ -436,6 +442,7 @@ export class SrumApp {
     const cols = this.columnsFor(t);
     const notes = [...(t.known?.notes ?? [])];
     if (t.linksApps) notes.push('App and User are looked up from AppId and UserId in SruDbIdMapTable. AppId and UserId are also shown as stored.');
+    if (t.linksApps && (t.exeColumns.ts || t.exeColumns.desc)) notes.push('Some app ids are stored as "!!name!date!hash!description". As in SrumECmd, the name is shown as App, the date as App timestamp (UTC) and any text after the hash as App description. The full stored text is under More, ID map.');
     const head = h('div', { class: 'pathbar' }, h('h1', {}, t.name), h('div', { class: 'sub' }, `${t.ese.name}${t.known ? ' · ' + t.known.description : ''}`));
     const out: HTMLElement[] = [head];
     if (notes.length) out.push(h('ul', { class: 'notes' }, notes.map((n) => h('li', {}, n))));

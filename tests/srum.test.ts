@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { decompress, xpress } from '../src/core/ese/compress';
 import { decodeValue, EseDb, type EseColumn } from '../src/core/ese/ese';
-import { oleToString, sidToString, wellKnownSid, formatValue, type SrumColumn } from '../src/plugins/srum/model';
+import { oleToString, sidToString, wellKnownSid, formatValue, splitExeInfo, type SrumColumn } from '../src/plugins/srum/model';
 import { filetimeToString } from '../src/core/time';
 
 const bytes = (hexs: string) => new Uint8Array(hexs.trim().split(/\s+/).map((x) => parseInt(x, 16)));
@@ -75,4 +75,11 @@ test('column values decode by JET type', () => {
 
 test('non-ESE input is refused', () => {
   assert.throws(() => new EseDb(new Uint8Array(8192)), /Not an ESE database/);
+});
+
+test('"!!name!date!hash!rest" ids split like SrumECmd', () => {
+  assert.deepEqual(splitExeInfo('!!wslservice.exe!2026/10/29:22:21:50!742f25!'), { name: 'wslservice.exe', timestamp: '2026-10-29 22:21:50', description: '' });
+  assert.deepEqual(splitExeInfo('!!svchost.exe!2045/05/31:04:32:22!1b148![LocalService] [DispBrokerDesktopSvc]'), { name: 'svchost.exe', timestamp: '2045-05-31 04:32:22', description: '[LocalService] [DispBrokerDesktopSvc]' });
+  assert.equal(splitExeInfo('\\device\\harddiskvolume3\\windows\\explorer.exe'), undefined);
+  assert.equal(splitExeInfo('U'), undefined);
 });

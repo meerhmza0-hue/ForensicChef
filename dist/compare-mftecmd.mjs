@@ -674,6 +674,8 @@ var MftTable = class _MftTable {
   lus = /* @__PURE__ */ new Map();
   /** Base record of each extension record. */
   baseOf = /* @__PURE__ */ new Map();
+  /** Data sizes found in freed extension records, resolved once every base record is read. */
+  freeExtSize = [];
   // per file name row
   fnRec = new Grow((n) => new Uint32Array(n), 1 << 16);
   fnParent = new Grow((n) => new Float64Array(n), 1 << 16);
@@ -761,6 +763,7 @@ var MftTable = class _MftTable {
         this.extensions++;
       } else {
         this.misc[i] |= FREE_EXTENSION;
+        if (rec.dataSize !== void 0) this.freeExtSize.push({ base: rec.base.entry, seq: rec.base.seq, size: rec.dataSize });
       }
     }
     if (owner === i && rec.si) {
@@ -802,6 +805,12 @@ var MftTable = class _MftTable {
   }
   /** Fold DOS names into their long name's row, pick path names, build the display order. */
   finish(adsRowsOf) {
+    for (const x of this.freeExtSize) {
+      if (this.flags[x.base] & 1) continue;
+      if (this.seq[x.base] !== x.seq && this.seq[x.base] !== (x.seq + 1 & 65535)) continue;
+      if (Number.isNaN(this.dataSize[x.base])) this.dataSize[x.base] = x.size;
+    }
+    this.freeExtSize = [];
     const total = this.fnName.length;
     const start = new Uint32Array(this.records + 1);
     for (let x = 0; x < total; x++) start[this.fnRec.get(x) + 1]++;

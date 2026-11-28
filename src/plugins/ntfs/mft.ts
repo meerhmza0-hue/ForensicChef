@@ -93,6 +93,8 @@ export class MftTable implements LazyTable {
   lus = new Map<number, string>();
   /** Base record of each extension record. */
   baseOf = new Map<number, number>();
+  /** Data sizes found in freed extension records, resolved once every base record is read. */
+  private freeExtSize: { base: number; seq: number; size: number }[] = [];
 
   // per file name row
   fnRec = new Grow((n) => new Uint32Array(n), 1 << 16);
@@ -177,6 +179,9 @@ export class MftTable implements LazyTable {
         this.extensions++;
       } else {
         this.misc[i] |= FREE_EXTENSION;
+        // Kept aside: if the base turns out to be a deleted file with the
+        // same sequence, this is that file's own data size.
+        if (rec.dataSize !== undefined) this.freeExtSize.push({ base: rec.base.entry, seq: rec.base.seq, size: rec.dataSize });
       }
     }
     if (owner === i && rec.si) {
@@ -219,6 +224,14 @@ export class MftTable implements LazyTable {
 
   /** Fold DOS names into their long name's row, pick path names, build the display order. */
   private finish(adsRowsOf: Map<number, number[]>) {
+    // A deleted file frees its extension records with it. Windows bumps the
+    // base record's sequence when it frees it, so accept seq or seq + 1.
+    for (const x of this.freeExtSize) {
+      if (this.flags[x.base] & 1) continue;
+      if (this.seq[x.base] !== x.seq && this.seq[x.base] !== ((x.seq + 1) & 0xffff)) continue;
+      if (Number.isNaN(this.dataSize[x.base])) this.dataSize[x.base] = x.size;
+    }
+    this.freeExtSize = [];
     // Group name rows by record with a counting sort (keeps file order inside a record).
     const total = this.fnName.length;
     const start = new Uint32Array(this.records + 1);

@@ -181,15 +181,11 @@ export class App {
       this.artifacts.push(...res.opened);
       this.renderSide();
       if (res.opened.length) this.showOverview(res.opened[0]);
-      const parts = [`Opened ${res.opened.length} hive${res.opened.length === 1 ? '' : 's'} from ${how}`];
-      const count = (re: RegExp) => res.opened.reduce((n, a) => n + a.sources.filter((s, i) => i > 0 && re.test(s.role)).length, 0);
-      const logs = count(/log/i);
-      const related = count(/^(?!.*log)/i);
-      if (logs) parts.push(`${logs} transaction log${logs === 1 ? '' : 's'} paired`);
-      if (related) parts.push(`${related} backup${related === 1 ? '' : 's'} (.SAV) grouped with ${related === 1 ? 'its hive' : 'their hives'}`);
-      if (res.skipped.length) parts.push(`${res.skipped.length} other file${res.skipped.length === 1 ? '' : 's'} skipped`);
-      if (res.errors.length) parts.push(`${res.errors.length} failed: ${res.errors.map((e) => `${e.file.name} (${e.message})`).join('; ')}`);
-      this.toast(parts.join(' · '), res.errors.length ? 'warn' : 'ok');
+      // Only problems and skipped files get a pop-up; a successful open shows nothing.
+      const issues: string[] = [];
+      if (res.skipped.length) issues.push(`${res.skipped.length} other file${res.skipped.length === 1 ? '' : 's'} skipped`);
+      if (res.errors.length) issues.push(`${res.errors.length} failed: ${res.errors.map((e) => `${e.file.name} (${e.message})`).join('; ')}`);
+      if (issues.length) this.toast(issues.join(' · '), 'warn');
     } finally {
       this.setBusy('');
       this.renderStatus();

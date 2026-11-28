@@ -274,6 +274,27 @@ function guidAt(b, o = 0) {
 }
 
 // src/plugins/ntfs/structs.ts
+var ATTR_NAMES = {
+  16: "$STANDARD_INFORMATION",
+  32: "$ATTRIBUTE_LIST",
+  48: "$FILE_NAME",
+  64: "$OBJECT_ID",
+  80: "$SECURITY_DESCRIPTOR",
+  96: "$VOLUME_NAME",
+  112: "$VOLUME_INFORMATION",
+  128: "$DATA",
+  144: "$INDEX_ROOT",
+  160: "$INDEX_ALLOCATION",
+  176: "$BITMAP",
+  192: "$REPARSE_POINT",
+  208: "$EA_INFORMATION",
+  224: "$EA",
+  240: "$PROPERTY_SET",
+  256: "$LOGGED_UTILITY_STREAM"
+};
+function attrName(type) {
+  return ATTR_NAMES[type] ?? `0x${type.toString(16).toUpperCase()}`;
+}
 var FILE_ATTR = [
   [1, "ReadOnly"],
   [2, "Hidden"],
@@ -509,6 +530,7 @@ function parseFileRecord(raw, fixups = true) {
         } else if (!a.nonResident || a.startVcn === 0n) {
           const ads = { name: a.name, size, resident: !a.nonResident };
           if (res && a.valueLength <= 4096 && /zone\.identifier|smartscreen/i.test(a.name)) ads.text = zoneText(bytes.subarray(a.valueOffset, a.valueOffset + a.valueLength));
+          else if (a.nonResident && /zone\.identifier|smartscreen/i.test(a.name)) ads.text = "(Not in $MFT: this stream is stored in clusters outside the record)";
           rec.ads.push(ads);
         }
         break;
@@ -587,7 +609,7 @@ var MFT_COLUMNS = [
   { key: "name", label: "File name" },
   { key: "ext", label: "Extension" },
   { key: "size", label: "File size", mono: true },
-  { key: "links", label: "Links", mono: true },
+  { key: "links", label: "Link count (record header)", mono: true },
   { key: "dir", label: "Directory" },
   { key: "hasAds", label: "Has ADS" },
   { key: "isAds", label: "Is ADS" },
@@ -617,6 +639,7 @@ var BAD_FIXUP = 1;
 var BAAD = 2;
 var EXTENSION = 4;
 var NO_FN = 8;
+var FREE_EXTENSION = 16;
 var MftTable = class _MftTable {
   id = "mft";
   name = "$MFT";
@@ -731,10 +754,14 @@ var MftTable = class _MftTable {
     }
     let owner = i;
     if (rec.base.entry !== 0 && rec.base.entry < this.records && rec.base.entry !== i) {
-      owner = rec.base.entry;
-      this.misc[i] |= EXTENSION;
-      this.extensions++;
-      this.baseOf.set(i, owner);
+      this.baseOf.set(i, rec.base.entry);
+      if (rec.flags & 1) {
+        owner = rec.base.entry;
+        this.misc[i] |= EXTENSION;
+        this.extensions++;
+      } else {
+        this.misc[i] |= FREE_EXTENSION;
+      }
     }
     if (owner === i && rec.si) {
       this.si[i * 4] = rec.si.created;
@@ -938,6 +965,7 @@ var MftTable = class _MftTable {
         if (m & BAAD) out.push("Signature BAAD (Windows marked the record bad)");
         if (m & BAD_FIXUP) out.push("Update sequence check failed (torn or partial write)");
         if (m & NO_FN) out.push("No $FILE_NAME attribute");
+        if (m & FREE_EXTENSION) out.push(`Extension record not in use (its base reference is entry ${this.baseOf.get(r)})`);
         return out.join("; ");
       }
     }
@@ -1349,10 +1377,11 @@ var clip = (s) => s.length > 90 ? s.slice(0, 90) + "\u2026" : s;
 var bool = (s) => /^(true|yes)$/i.test(s) ? "yes" : /^(false|no)$/i.test(s) ? "no" : s.toLowerCase();
 var num = (s) => s === "" ? "0" : s.replace(/^0+(?=\d)/, "");
 var time = (s) => s.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
-var flags = (s) => s.split(/[|,]/).map((x) => x.trim().toLowerCase().replace(/[^a-z0-9]/g, "")).filter(Boolean).sort().join("|");
+var flags = (s) => s.replace(/\s*\(index view\)/gi, "").replace(/^none$/i, "").split(/[|,]/).map((x) => x.trim().toLowerCase().replace(/[^a-z0-9]/g, "")).filter(Boolean).sort().join("|");
 var hexOnly = (s) => s.replace(/[^0-9a-fA-F]/g, "").toUpperCase();
 var text = (s) => s.replace(/\u0000/g, "").replace(/\s+/g, " ").trim();
-var path = (s) => s.replace(/^\.\\?/, "").replace(/\\+$/, "").toLowerCase();
+var path = (s) => (/^\.\\PathUnknown\\/i.test(s) ? "" : s).replace(/^\.\\?/, "").replace(/\\+$/, "").toLowerCase();
+var serialNorm = (s) => (/\s/.test(s.trim()) ? s.trim().split(/\s+/).reverse().join("") : s).replace(/[^0-9a-fA-F]/g, "").toUpperCase();
 var nameType = (s) => {
   const t = s.replace(/\s*\(DOS name.*\)$/, "").toLowerCase().replace(/[^a-z]/g, "");
   return t === "windowsanddos" ? "doswindows" : t;
@@ -1415,7 +1444,8 @@ async function compareMft(mftPath, csvPath, lines) {
   const key = (e, s, p, n) => `${e}|${s}|${p}|${n.toLowerCase()}`;
   const index = /* @__PURE__ */ new Map();
   for (let i = 0; i < m.count; i++) {
-    const k = key(m.cell(i, "entry"), m.cell(i, "seq"), m.cell(i, "parentEntry"), m.cell(i, "name"));
+    const ads = m.cell(i, "isAds") === "Yes";
+    const k = key(m.cell(i, "entry"), m.cell(i, "seq"), ads ? "ads" : m.cell(i, "parentEntry"), m.cell(i, "name"));
     const had = index.get(k);
     if (had === void 0) index.set(k, i);
     else if (Array.isArray(had)) had.push(i);
@@ -1425,8 +1455,8 @@ async function compareMft(mftPath, csvPath, lines) {
   const t = new Tally();
   let header;
   let fields = [];
-  let ie = -1, is = -1, ip = -1, iname = -1;
-  let theirs = 0, onlyTheirs = 0;
+  let ie = -1, is = -1, ip = -1, iname = -1, iads = -1;
+  let theirs = 0, onlyTheirs = 0, adsRepeats = 0;
   for await (const row of csvRows(csvPath)) {
     if (!header) {
       header = row;
@@ -1434,6 +1464,7 @@ async function compareMft(mftPath, csvPath, lines) {
       is = colIndex(header, ["SequenceNumber"]);
       ip = colIndex(header, ["ParentEntryNumber"]);
       iname = colIndex(header, ["FileName"]);
+      iads = colIndex(header, ["IsAds"]);
       fields = MFT_FIELDS.map((x) => ({ name: x.theirs[0], i: colIndex(header, x.theirs), ours: x.ours, norm: x.norm }));
       const missing = fields.filter((x) => x.i < 0).map((x) => x.name);
       lines.push(`- MFTECmd columns: ${header.join(", ")}`);
@@ -1442,12 +1473,17 @@ async function compareMft(mftPath, csvPath, lines) {
     }
     if (row.length < 3) continue;
     theirs++;
-    const k = key(row[ie], row[is], row[ip] ?? "", row[iname] ?? "");
+    const theirAds = bool(row[iads] ?? "") === "yes";
+    const k = key(row[ie], row[is], theirAds ? "ads" : row[ip] ?? "", row[iname] ?? "");
     const hit = index.get(k);
     let i = -1;
     if (typeof hit === "number") {
       if (!matched[hit]) i = hit;
     } else if (Array.isArray(hit)) i = hit.find((x) => !matched[x]) ?? -1;
+    if (i < 0 && theirAds && hit !== void 0) {
+      adsRepeats++;
+      continue;
+    }
     if (i < 0) {
       onlyTheirs++;
       t.add("Row only in MFTECmd", `entry ${row[ie]}-${row[is]} parent ${row[ip]} "${clip(row[iname] ?? "")}"`);
@@ -1460,10 +1496,11 @@ async function compareMft(mftPath, csvPath, lines) {
   for (let i = 0; i < m.count; i++) {
     if (matched[i]) continue;
     onlyOurs++;
-    t.add("Row only in ForensicChef", `entry ${m.cell(i, "entry")}-${m.cell(i, "seq")} parent ${m.cell(i, "parentEntry")} "${clip(m.cell(i, "name"))}"${m.cell(i, "note") ? ` (${m.cell(i, "note")})` : ""}`);
+    t.add(`Row only in ForensicChef${m.cell(i, "note") ? ` (${m.cell(i, "note").replace(/entry \d+/, "entry N")})` : ""}`, `entry ${m.cell(i, "entry")}-${m.cell(i, "seq")} parent ${m.cell(i, "parentEntry")} "${clip(m.cell(i, "name"))}"${m.cell(i, "note") ? ` (${m.cell(i, "note")})` : ""}`);
   }
-  lines.push(`- MFTECmd rows: ${theirs.toLocaleString("en-US")}; matched ${(theirs - onlyTheirs).toLocaleString("en-US")}; only in MFTECmd ${onlyTheirs.toLocaleString("en-US")}; only in ForensicChef ${onlyOurs.toLocaleString("en-US")}`, `- Total time ${((Date.now() - t0) / 1e3).toFixed(1)} s`, "");
+  lines.push(`- MFTECmd rows: ${theirs.toLocaleString("en-US")}; matched ${(theirs - onlyTheirs - adsRepeats).toLocaleString("en-US")}; ADS rows MFTECmd repeats for each extra hard link ${adsRepeats.toLocaleString("en-US")}; only in MFTECmd ${onlyTheirs.toLocaleString("en-US")}; only in ForensicChef ${onlyOurs.toLocaleString("en-US")}`, `- Total time ${((Date.now() - t0) / 1e3).toFixed(1)} s`, "");
   t.write(lines);
+  return m;
 }
 async function compareI30(i30Path, csvPath, lines) {
   const f = nodeFile(i30Path);
@@ -1551,8 +1588,8 @@ async function compareBoot(bootPath, csvPath, lines) {
     ["$MFT cluster", ["MftClusterBlockNumber"], String(b.mftCluster ?? ""), num],
     ["File record size", ["MftEntrySize"], String(b.mftRecordSize ?? ""), num],
     ["Index record size", ["IndexEntrySize"], String(b.indexRecordSize ?? ""), num],
-    ["Volume serial", ["VolumeSerialNumber"], b.serial ?? "", hexOnly],
-    ["Volume serial (32-bit)", ["VolumeSerialNumber32"], b.serial32 ?? "", hexOnly]
+    ["Volume serial (MFTECmd shows the stored bytes, ForensicChef the number)", ["VolumeSerialNumber"], b.serial ?? "", serialNorm],
+    ["Volume serial, 32-bit", ["VolumeSerialNumber32"], b.serial32 ?? "", serialNorm]
   ];
   lines.push("| Field | MFTECmd | ForensicChef | Same |", "|---|---|---|---|");
   for (const [label, names, ours, norm] of checks) {
@@ -1561,6 +1598,43 @@ async function compareBoot(bootPath, csvPath, lines) {
   }
   lines.push("", `MFTECmd columns: ${header.join(", ")}`, "", "All ForensicChef boot fields:", "");
   for (const x of b.fields) lines.push(`- 0x${x.offset.toString(16).toUpperCase()} ${x.name}: ${x.value} (${x.raw})`);
+  lines.push("");
+}
+async function i30VsMft(i30Path, m, lines) {
+  const f = nodeFile(i30Path);
+  const bytes = await f.read();
+  f.close();
+  const res = parseI30(bytes, 4096);
+  lines.push("## $I30 checked against $MFT", "", `- File: \`${i30Path}\`; ${res.blocks} INDX blocks (${res.badFixups} failed the update sequence check), ${res.entries.length} entries, ${res.entries.filter((e) => e.fromSlack).length} from slack`, "- Each entry is looked up in $MFT by entry number and name. Times in an index entry are a copy Windows updates less often, so they are listed, not judged.", "");
+  lines.push("| Offset | Slack | Entry-seq | Name | In $MFT | $MFT seq / in use | Parent (index \u2192 $MFT) | Index created | $MFT FN created |", "|---|---|---|---|---|---|---|---|---|");
+  for (const e of res.entries) {
+    const rows = e.file.entry < m.records ? m.rowsOf(e.file.entry) : [];
+    const lc = e.fn.name.toLowerCase();
+    const hit = rows.find((i) => m.cell(i, "name").toLowerCase() === lc || m.cell(i, "nameType").toLowerCase().endsWith(`(dos name ${lc})`));
+    const seq = e.file.entry < m.records ? m.cell(rows[0] ?? -1, "seq") : "";
+    lines.push(`| 0x${e.offset.toString(16).toUpperCase()} | ${e.fromSlack ? "yes" : "no"} | ${e.file.entry}-${e.file.seq} | ${e.fn.name.replace(/\|/g, "\\|")} | ${hit !== void 0 ? "name found" : "name not found"} | ${hit !== void 0 ? `${m.cell(hit, "seq")} / ${m.cell(hit, "inUse")}` : seq} | ${e.fn.parent.entry}-${e.fn.parent.seq} \u2192 ${hit !== void 0 ? `${m.cell(hit, "parentEntry")}-${m.cell(hit, "parentSeq")}` : ""} | ${i30Table("x", "x", { blocks: 0, badFixups: 0, entries: [e] }).cell(0, "c")} | ${hit !== void 0 ? m.cell(hit, "fn0") : ""} |`);
+  }
+  lines.push("");
+}
+async function dumpEntries(mftPath, m, entries, lines) {
+  const f = nodeFile(mftPath);
+  const rs = m.recordSize;
+  lines.push("## Record dump", "");
+  for (const e of entries) {
+    const recs = [e, ...[...m.baseOf].filter(([, b]) => b === e).map(([x]) => x)];
+    for (const r of recs) {
+      const raw = await f.readRange(r * rs, rs);
+      const rec = parseFileRecord(raw);
+      if (!rec) {
+        lines.push(`- entry ${r}: not a FILE record`);
+        continue;
+      }
+      lines.push(`- entry ${r}${r !== e ? ` (extension of ${e})` : ""}: seq ${rec.seq}, flags ${rec.flags}, links ${rec.links}, base ${rec.base.entry}-${rec.base.seq}, fixups ${rec.fixupOk ? "ok" : "FAILED"}`);
+      for (const a of rec.attrs) lines.push(`  - ${attrName(a.type)}${a.name ? ` "${a.name}"` : ""} ${a.nonResident ? `non-resident VCN ${a.startVcn}-${a.lastVcn} real ${a.realSize} alloc ${a.allocatedSize}` : `resident ${a.valueLength} bytes`}`);
+      lines.push(`  - ForensicChef rows: ${m.rowsOf(e).map((i) => `"${m.cell(i, "name")}" size ${m.cell(i, "size")} links ${m.cell(i, "links")}`).join("; ")}`);
+    }
+  }
+  f.close();
   lines.push("");
 }
 async function main() {
@@ -1575,7 +1649,11 @@ async function main() {
   for (const p of evidence) before.set(p, await sha256Of(p));
   if (opt("boot") && opt("boot-csv")) await compareBoot(opt("boot"), opt("boot-csv"), lines);
   if (opt("i30") && opt("i30-csv")) await compareI30(opt("i30"), opt("i30-csv"), lines);
-  if (opt("mft") && opt("mft-csv")) await compareMft(opt("mft"), opt("mft-csv"), lines);
+  if (opt("mft") && opt("mft-csv")) {
+    const m = await compareMft(opt("mft"), opt("mft-csv"), lines);
+    if (opt("i30") && !opt("i30-csv")) await i30VsMft(opt("i30"), m, lines);
+    if (opt("dump")) await dumpEntries(opt("mft"), m, opt("dump").split(",").map(Number), lines);
+  }
   lines.push("## Evidence hashes", "", "| File | SHA-256 before | After |", "|---|---|---|");
   for (const p of evidence) {
     const after = await sha256Of(p);

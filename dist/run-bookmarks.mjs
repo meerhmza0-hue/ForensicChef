@@ -4131,6 +4131,99 @@ var K = new Uint32Array([
   3204031479,
   3329325298
 ]);
+var Sha256 = class {
+  h = new Uint32Array([1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]);
+  w = new Uint32Array(64);
+  buf = new Uint8Array(64);
+  bufLen = 0;
+  total = 0;
+  update(data) {
+    let i = 0;
+    this.total += data.length;
+    if (this.bufLen) {
+      const take = Math.min(64 - this.bufLen, data.length);
+      this.buf.set(data.subarray(0, take), this.bufLen);
+      this.bufLen += take;
+      i = take;
+      if (this.bufLen < 64) return this;
+      this.block(this.buf, 0);
+      this.bufLen = 0;
+    }
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    for (; i + 64 <= data.length; i += 64) this.blockView(view, i);
+    if (i < data.length) {
+      this.buf.set(data.subarray(i), 0);
+      this.bufLen = data.length - i;
+    }
+    return this;
+  }
+  digest() {
+    const tail = new Uint8Array(this.bufLen >= 56 ? 128 : 64);
+    tail.set(this.buf.subarray(0, this.bufLen));
+    tail[this.bufLen] = 128;
+    const bits = BigInt(this.total) * 8n;
+    const tv = new DataView(tail.buffer);
+    tv.setUint32(tail.length - 8, Number(bits >> 32n), false);
+    tv.setUint32(tail.length - 4, Number(bits & 0xffffffffn), false);
+    this.block(tail, 0);
+    if (tail.length === 128) this.block(tail, 64);
+    const out2 = new Uint8Array(32);
+    const ov = new DataView(out2.buffer);
+    for (let k = 0; k < 8; k++) ov.setUint32(k * 4, this.h[k], false);
+    return out2;
+  }
+  hex() {
+    return toHex(this.digest());
+  }
+  block(src, off) {
+    this.blockView(new DataView(src.buffer, src.byteOffset, src.byteLength), off);
+  }
+  blockView(v, off) {
+    const w = this.w;
+    const h = this.h;
+    for (let i = 0; i < 16; i++) w[i] = v.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const a2 = w[i - 15], b2 = w[i - 2];
+      const s0 = (a2 >>> 7 | a2 << 25) ^ (a2 >>> 18 | a2 << 14) ^ a2 >>> 3;
+      const s1 = (b2 >>> 17 | b2 << 15) ^ (b2 >>> 19 | b2 << 13) ^ b2 >>> 10;
+      w[i] = w[i - 16] + s0 + w[i - 7] + s1 | 0;
+    }
+    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = (e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7);
+      const ch = e & f ^ ~e & g;
+      const t1 = hh + S1 + ch + K[i] + w[i] | 0;
+      const S0 = (a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10);
+      const maj = a & b ^ a & c ^ b & c;
+      const t2 = S0 + maj | 0;
+      hh = g;
+      g = f;
+      f = e;
+      e = d + t1 | 0;
+      d = c;
+      c = b;
+      b = a;
+      a = t1 + t2 | 0;
+    }
+    h[0] += a;
+    h[1] += b;
+    h[2] += c;
+    h[3] += d;
+    h[4] += e;
+    h[5] += f;
+    h[6] += g;
+    h[7] += hh;
+  }
+};
+var SLICE = 16 * 1024 * 1024;
+async function sha256File(file, onProgress) {
+  const s = new Sha256();
+  for (let o = 0; o < file.size; o += SLICE) {
+    s.update(await file.readRange(o, Math.min(SLICE, file.size - o)));
+    await onProgress?.(Math.min(1, (o + SLICE) / Math.max(1, file.size)));
+  }
+  return s.hex();
+}
 function sha256(data) {
   const h = new Uint32Array([
     1779033703,
@@ -4212,12 +4305,16 @@ function fromBytes(name, bytes, path = name) {
     },
     async read() {
       return bytes.slice();
+    },
+    async readRange(offset, length) {
+      return bytes.slice(offset, offset + length);
     }
   };
 }
 var idCounter = 0;
 var context = {
   hash: sha256Hex,
+  hashFile: (f, p) => sha256File(f, p),
   newId(prefix) {
     idCounter += 1;
     return `${prefix}-${idCounter}`;
@@ -4249,7 +4346,10 @@ async function loadEvidence(plugins, files2, onProgress) {
       const art = await plugin.open(c, ctx);
       onProgress?.(`Verifying SHA-256 of ${c.primary.path}\u2026`, 0.97);
       await nextFrame();
-      await verifySources(art);
+      await verifySources(art, onProgress ? async (name, f) => {
+        onProgress(`Verifying SHA-256 of ${name}\u2026`, 0.97 + 0.03 * f);
+        await nextFrame();
+      } : void 0);
       opened.push(art);
     } catch (e) {
       errors.push({ file: c.primary, message: e instanceof Error ? e.message : String(e) });
@@ -4257,10 +4357,10 @@ async function loadEvidence(plugins, files2, onProgress) {
   }
   return { opened, skipped: remaining, errors };
 }
-async function verifySources(art) {
+var BIG_FILE = 64 * 1024 * 1024;
+async function verifySources(art, progress) {
   for (const s of art.sources) {
-    const fresh = await s.file.read();
-    s.sha256AtCheck = await sha256Hex(fresh);
+    s.sha256AtCheck = s.file.size > BIG_FILE ? await sha256File(s.file, (f) => progress?.(s.file.name, f)) : await sha256Hex(await s.file.read());
     s.unchanged = s.sha256AtCheck === s.sha256AtLoad;
   }
 }

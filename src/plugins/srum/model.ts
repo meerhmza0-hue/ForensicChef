@@ -17,6 +17,31 @@ export interface SrumId {
   /** Short display name (file name of a path). */
   short: string;
   raw: Uint8Array | null;
+  /**
+   * Parts of an id text shaped "!!name!yyyy/mm/dd:hh:mm:ss!hash!rest", split
+   * the way SrumECmd does (ExeInfo, ExeTimestamp, ExeInfoDescription).
+   */
+  exe?: ExeParts;
+}
+
+export interface ExeParts {
+  name: string;
+  /** "yyyy-mm-dd hh:mm:ss" when the stored date part parses, else the date part as stored. */
+  timestamp: string;
+  description: string;
+}
+
+/** Split "!!name!date!hash!rest" ids; undefined for any other shape. */
+export function splitExeInfo(text: string): ExeParts | undefined {
+  if (!text.startsWith('!!')) return undefined;
+  const parts = text.slice(2).split('!');
+  if (parts.length < 2 || !parts[0]) return undefined;
+  const d = /^(\d{4})\/(\d{2})\/(\d{2}):(\d{2}):(\d{2}):(\d{2})$/.exec(parts[1] ?? '');
+  return {
+    name: parts[0],
+    timestamp: d ? `${d[1]}-${d[2]}-${d[3]} ${d[4]}:${d[5]}:${d[6]}` : parts[1] ?? '',
+    description: parts.slice(3).join('!'),
+  };
 }
 
 export interface SrumColumn {
@@ -101,12 +126,29 @@ export class SrumTable {
     return !!this.ese.column('AppId');
   }
 
+  private exeCache?: { ts: boolean; desc: boolean };
+  /** Whether any row's app id carries a date part / a description part (for showing those columns). */
+  get exeColumns(): { ts: boolean; desc: boolean } {
+    if (this.exeCache) return this.exeCache;
+    let ts = false;
+    let desc = false;
+    for (const id of this.byApp.keys()) {
+      const e = this.model.ids.get(id)?.exe;
+      if (e?.timestamp) ts = true;
+      if (e?.description) desc = true;
+    }
+    return (this.exeCache = { ts, desc });
+  }
+
   cells(row: SrumRow): Record<string, string> {
     if (row.cellsCache) return row.cellsCache;
     const out: Record<string, string> = {};
     for (const c of this.columns) out[c.key] = formatValue(c, row.rec.get(c.ese.id));
     if (this.linksApps) {
       out['@app'] = this.model.appLabel(row.appId);
+      const exe = this.model.ids.get(row.appId)?.exe;
+      out['@appts'] = exe?.timestamp ?? '';
+      out['@appdesc'] = exe?.description ?? '';
       out['@user'] = this.model.userLabel(row.userId);
     }
     row.cellsCache = out;
@@ -303,14 +345,14 @@ export class SrumModel {
       const raw = r.raw(cBlob.id);
       let text = '';
       if (raw) text = type === 3 ? sidToString(raw) : utf16z(raw);
-      this.ids.set(index, { index, type, typeName: ID_TYPES[type] ?? `Type ${type}`, text, short: shortName(text, type), raw });
+      this.ids.set(index, { index, type, typeName: ID_TYPES[type] ?? `Type ${type}`, text, short: shortName(text, type), raw, exe: type === 3 ? undefined : splitExeInfo(text) });
     }
   }
 
   appLabel(id: number): string {
     if (Number.isNaN(id)) return '';
     const x = this.ids.get(id);
-    return x ? x.text : `(id ${id} not in id map)`;
+    return x ? x.exe?.name ?? x.text : `(id ${id} not in id map)`;
   }
 
   userSid(id: number): string {

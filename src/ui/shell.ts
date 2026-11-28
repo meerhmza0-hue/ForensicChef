@@ -2,6 +2,7 @@ import type { ArtifactPlugin, ToolCard } from '../core/plugin';
 import { clear } from './dom';
 import { App } from './app';
 import { SrumApp } from './srum';
+import { AmcacheApp } from './amcache';
 import { renderHome } from './home';
 
 /**
@@ -12,7 +13,7 @@ import { renderHome } from './home';
  * from memory.
  */
 export class Shell {
-  private app?: App | SrumApp;
+  private app?: App | SrumApp | AmcacheApp;
   private appRoute?: string;
   private route = '';
   private reverting = false;
@@ -53,7 +54,7 @@ export class Shell {
     this.appRoute = undefined;
     clear(this.root);
     if (plugin) {
-      this.app = plugin.layout === 'by-app' ? new SrumApp(this.root, plugin) : new App(this.root, plugin);
+      this.app = plugin.layout === 'by-app' ? new SrumApp(this.root, plugin) : plugin.layout === 'dashboard' ? new AmcacheApp(this.root, plugin) : new App(this.root, plugin);
       this.appRoute = plugin.route;
       document.title = `${plugin.card.title} · ForensicChef`;
     } else {

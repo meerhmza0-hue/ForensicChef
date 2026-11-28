@@ -309,7 +309,7 @@ a.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tznote .tz { margin-left: 0; margin-right: 4px; }
 .dgrid { display: grid; gap: 12px; }
 .dgrid.g4 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-.dgrid.g2 { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+.dgrid.g2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 620px), 1fr)); }
 .dbox { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
 .dbox h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .dbox .big { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.25; overflow-wrap: anywhere; }
@@ -385,4 +385,13 @@ tr.clickable { cursor: pointer; }
 .plegend .sw.gap { border: 1px dashed var(--muted); }
 .dash .mini td.wrap { white-space: normal; overflow-wrap: break-word; }
 .dash .mini td.half { width: 50%; }
-.dash .mini td.wrap .linkish { white-space: normal; text-align: left; word-break: break-all; }
+
+/* Dashboard lists: one line per row, long names cut with an ellipsis (full text on hover). */
+.dash table.fixed { table-layout: fixed; width: 100%; }
+.dash table.fixed td, .dash table.fixed th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: none; }
+.dash table.fixed .linkish { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash table.fixed col.c-time { width: 225px; }
+.dash table.fixed col.c-name { width: 34%; }
+.counts.rows { gap: 0 16px; }
+.counts.rows > span { padding: 5px 0; border-bottom: 1px solid var(--line-soft); }
+.counts.rows > span:nth-child(odd) { text-align: left; }

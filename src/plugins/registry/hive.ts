@@ -295,7 +295,12 @@ export class Hive {
   private keyCache = new Map<number, RegKey | null>();
   private valueCache = new Map<number, RegValue | null>();
 
-  constructor(bytes: Uint8Array) {
+  /**
+   * @param wholeFile read hbins up to the end of the file instead of stopping
+   * where the header says the hive ends. Used only to look for leftover
+   * data past that point; the bytes are never changed.
+   */
+  constructor(bytes: Uint8Array, readonly wholeFile = false) {
     this.r = new ByteReader(bytes);
     this.base = parseBaseBlock(this.r);
     if (!this.base.signatureOk) throw new Error('Not a registry hive (missing "regf" signature)');
@@ -305,8 +310,14 @@ export class Hive {
     if (this.warnings.length < 500) this.warnings.push(msg);
   }
 
+  /** End of the hive bins the header declares (the live hive). */
+  get declaredEnd(): number {
+    return Math.min(this.r.length, BASE_BLOCK_SIZE + this.base.hbinsSize);
+  }
+
   /** End of hive bins data in the file. */
   get dataEnd(): number {
+    if (this.wholeFile) return this.r.length;
     return Math.min(this.r.length, BASE_BLOCK_SIZE + this.base.hbinsSize);
   }
 

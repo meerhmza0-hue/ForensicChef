@@ -189,9 +189,10 @@ export interface ArtifactPlugin {
   card: ToolCard;
   /**
    * Tool page layout. 'explorer' (default): tree, table, decoded and hex
-   * panes. 'by-app': app list first, used by SRUM.
+   * panes. 'by-app': app list first, used by SRUM. 'dashboard': Dashboard and
+   * Data tabs, used by Amcache.
    */
-  layout?: 'explorer' | 'by-app';
+  layout?: 'explorer' | 'by-app' | 'dashboard';
   /**
    * Look at the batch and claim the files this plugin can open. Claimed
    * files are removed from the batch before the next plugin looks.

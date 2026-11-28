@@ -938,6 +938,13 @@ function currentControlSet(h) {
   const name = `ControlSet${String(n).padStart(3, "0")}`;
   return h.get(name) ? name : "ControlSet001";
 }
+function textDateTz(s) {
+  const t = s.trim();
+  if (!t) return void 0;
+  if (/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/i.test(t)) return "utc";
+  if (/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?[+-]\d{2}:\d{2}$/.test(t)) return "offset";
+  return "none";
+}
 function row(ctx, key, rowKey, cells, valueName) {
   const r = {
     key: rowKey,
@@ -1987,7 +1994,7 @@ var adapters = {
         col("description", "Description"),
         col("provider", "Provider"),
         col("version", "Driver version"),
-        col("date", "Driver date"),
+        col("date", "Driver date (no time zone)"),
         col("guid", "NetCfgInstanceId", true),
         col("component", "Component ID", true),
         col("mac", "MAC set by hand", true),
@@ -2308,14 +2315,14 @@ var installed = {
         { key: "name", label: "Name" },
         { key: "version", label: "Version" },
         { key: "publisher", label: "Publisher" },
-        { key: "installDate", label: "Install date" },
+        { key: "installDate", label: "Install date (no time zone)" },
         { key: "location", label: "Install location", mono: true },
         { key: "arch", label: "View" },
         { key: "keyName", label: "Key", mono: true },
         { key: "lastWrite", label: "Key last write (UTC)", mono: true }
       ],
       rows,
-      ["Install date is what the installer recorded (YYYYMMDD), and is often missing."]
+      ["Install date is the date text the installer recorded (YYYYMMDD). It has no time and no time zone, and is often missing."]
     );
   }
 };
@@ -2496,6 +2503,8 @@ var tasks = {
         lastWrite: lastWrite(t),
         id: t.name
       }, "DynamicInfo");
+      const regTz = textDateTz(r.cells.registered);
+      if (regTz) r.cellTz = { registered: regTz };
       if (hidden || !tr) r.tone = "warn";
       const desc = str(t, "Description");
       if (desc) r.details = [["Description", desc]];
@@ -2733,7 +2742,7 @@ var msi = {
     rows.sort((a, b) => a.cells.name.localeCompare(b.cells.name));
     return table(
       "MSI products",
-      [col("name", "Product"), col("version", "Version"), col("publisher", "Publisher"), col("installDate", "Install date"), col("source", "Install source", true), col("pkg", "Cached package", true), col("sid", "Installed for", true), col("lastWrite", "Key last write (UTC)", true)],
+      [col("name", "Product"), col("version", "Version"), col("publisher", "Publisher"), col("installDate", "Install date (no time zone)"), col("source", "Install source", true), col("pkg", "Cached package", true), col("sid", "Installed for", true), col("lastWrite", "Key last write (UTC)", true)],
       rows,
       ["Install source shows where the installer was run from (e.g. a Downloads folder or USB drive)."],
       base
@@ -3953,6 +3962,14 @@ var registryPlugin = {
   id: "registry",
   name: "Windows Registry",
   description: "Registry hives (SAM, SYSTEM, SOFTWARE, NTUSER.DAT and others) with transaction logs.",
+  route: "registry",
+  card: {
+    title: "Registry",
+    summary: "Browse SAM, SYSTEM, SOFTWARE and NTUSER hives with transaction logs applied in memory, deleted entries and quick-check bookmarks.",
+    icon: ["M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "M17 14v6", "M14 17h6"],
+    tone: "blue",
+    accepts: ["SAM", "SYSTEM", "SOFTWARE", "NTUSER.DAT", ".LOG1 / .LOG2"]
+  },
   async claim(files2) {
     const hives2 = [];
     const logs = [];

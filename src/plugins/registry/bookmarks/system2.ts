@@ -313,7 +313,7 @@ const adapters: BookmarkDef = {
     return table(
       'Network adapters',
       [
-        col('index', 'Index'), col('description', 'Description'), col('provider', 'Provider'), col('version', 'Driver version'), col('date', 'Driver date'),
+        col('index', 'Index'), col('description', 'Description'), col('provider', 'Provider'), col('version', 'Driver version'), col('date', 'Driver date (no time zone)'),
         col('guid', 'NetCfgInstanceId', true), col('component', 'Component ID', true), col('mac', 'MAC set by hand', true), col('lastWrite', 'Key last write (UTC)', true),
       ],
       rows,

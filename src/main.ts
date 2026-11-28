@@ -1,13 +1,17 @@
 import './ui/styles.css';
-import { App } from './ui/app';
+import { Shell } from './ui/shell';
+import { initTheme } from './ui/theme';
+import { UPCOMING } from './ui/upcoming';
 import { registryPlugin } from './plugins/registry';
 import type { ArtifactPlugin } from './core/plugin';
 
 /**
  * Registered parsers. To add a new artifact type (for example Amcache),
- * create src/plugins/<name>/index.ts implementing ArtifactPlugin and add it
- * here. The core and UI need no changes.
+ * create src/plugins/<name>/index.ts implementing ArtifactPlugin (with its
+ * route and home page card), add it here, and drop its entry from
+ * src/ui/upcoming.ts. The core needs no changes.
  */
 const PLUGINS: ArtifactPlugin[] = [registryPlugin];
 
-new App(document.getElementById('app')!, PLUGINS);
+initTheme();
+new Shell(document.getElementById('app')!, PLUGINS, UPCOMING);

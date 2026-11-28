@@ -48,7 +48,18 @@ export interface Column {
   label: string;
   /** Render in a monospace font. */
   mono?: boolean;
+  /**
+   * Time zone of a time column, shown as a tag. When left out it is read
+   * from the label: "(UTC…)", "(local…)" or "(no time zone…)".
+   */
+  tz?: TimeZoneTag;
 }
+
+/**
+ * utc: stored as UTC. local: the computer's local clock. none: date text
+ * with no time zone. offset: date text that carries its own UTC offset.
+ */
+export type TimeZoneTag = 'utc' | 'local' | 'none' | 'offset';
 
 /** A link from a result row to a place in an artifact's tree. */
 export interface GotoRef {
@@ -69,6 +80,8 @@ export interface Row {
   goto?: GotoRef;
   /** Visual emphasis for recovered/deleted items. */
   tone?: 'deleted' | 'warn';
+  /** Per-cell time zone tag, for text dates whose zone depends on the text itself. */
+  cellTz?: Record<string, TimeZoneTag>;
 }
 
 export interface ResultTable {
@@ -147,10 +160,31 @@ export interface PluginContext {
   newId(prefix: string): string;
 }
 
+/**
+ * How a parser appears on the home page grid. The colour is a tone name
+ * (see .tone-* in styles.css) so each theme can pick readable shades.
+ */
+export interface ToolCard {
+  /** Short title on the card, e.g. "Registry". */
+  title: string;
+  /** One-line summary under the title. */
+  summary: string;
+  /** SVG path data (24x24 viewBox, stroked). */
+  icon: string[];
+  tone: ToolTone;
+  /** File names or patterns the tool accepts, shown as chips. */
+  accepts: string[];
+}
+
+export type ToolTone = 'blue' | 'amber' | 'teal' | 'purple' | 'red' | 'green' | 'gray' | 'orange';
+
 export interface ArtifactPlugin {
   id: string;
   name: string;
   description: string;
+  /** URL route of the tool page: #/<route>. */
+  route: string;
+  card: ToolCard;
   /**
    * Look at the batch and claim the files this plugin can open. Claimed
    * files are removed from the batch before the next plugin looks.

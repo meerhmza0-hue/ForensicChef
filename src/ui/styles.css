@@ -395,3 +395,4 @@ tr.clickable { cursor: pointer; }
 .counts.rows { gap: 0 16px; }
 .counts.rows > span { padding: 5px 0; border-bottom: 1px solid var(--line-soft); }
 .counts.rows > span:nth-child(odd) { text-align: left; }
+.dash .mini td.third { width: 34%; }

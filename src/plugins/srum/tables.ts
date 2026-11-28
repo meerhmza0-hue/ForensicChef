@@ -117,9 +117,11 @@ export function knownTable(name: string): KnownTable | undefined {
 
 /** Interface types from the top 16 bits of a NET_LUID (IANA ifType). */
 export const IF_TYPES: Record<number, string> = {
+  1: 'Other',
   6: 'Ethernet',
   23: 'PPP',
   24: 'Loopback',
+  53: 'Proprietary virtual',
   71: 'Wi-Fi',
   131: 'Tunnel',
   144: 'IEEE 1394',

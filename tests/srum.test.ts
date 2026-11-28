@@ -60,6 +60,8 @@ test('interface LUID shows its interface type', () => {
   const col = { key: 'l', label: 'l', format: 'luid', ese: { type: 15 } } as unknown as SrumColumn;
   assert.equal(formatValue(col, 19985273102270464n), '19985273102270464 (Wi-Fi)');
   assert.equal(formatValue(col, 1689399716741120n), '1689399716741120 (Ethernet)');
+  assert.equal(formatValue(col, 14918723555033088n), '14918723555033088 (Proprietary virtual)');
+  assert.equal(formatValue(col, 0n), '0');
 });
 
 test('column values decode by JET type', () => {

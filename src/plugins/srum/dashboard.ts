@@ -87,7 +87,7 @@ export function networksUsed(m: SrumModel): NetworkUse[] {
     let u = map.get(k);
     if (!u) {
       const ift = Number(luid >> 48n);
-      map.set(k, (u = { luid, ifType: IF_TYPES[ift] ?? `Interface type ${ift}`, profileId: pid, rows: 0, connectedSeconds: 0, lastStart: 0n }));
+      map.set(k, (u = { luid, ifType: luid === 0n ? '' : IF_TYPES[ift] ?? `Interface type ${ift}`, profileId: pid, rows: 0, connectedSeconds: 0, lastStart: 0n }));
     }
     u.rows++;
     u.connectedSeconds += cc ? n(r.rec.get(cc.id)) : 0;

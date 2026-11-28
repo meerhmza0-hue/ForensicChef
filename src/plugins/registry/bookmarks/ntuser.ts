@@ -119,8 +119,9 @@ const userAssist: BookmarkDef = {
           focusTime = `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`;
           last = filetimeToString(filetimeFromBytes(d, 60));
         } else if (d.length >= 16) {
-          const c = dv.getUint32(4, true);
-          runs = String(c >= 5 ? c - 5 : c);
+          // Shown exactly as stored. Older (XP/Vista) entries are often read as
+          // stored minus 5; ForensicChef does not adjust it (john, 2026-11-28).
+          runs = String(dv.getUint32(4, true));
           last = filetimeToString(filetimeFromBytes(d, 8));
         }
         rows.push(
@@ -147,7 +148,10 @@ const userAssist: BookmarkDef = {
         { key: 'lastRun', label: 'Last run (UTC)', mono: true },
       ],
       rows,
-      ['Value names are ROT13-decoded. Known folder GUIDs are shown as their usual paths.'],
+      [
+        'Value names are ROT13-decoded. Known folder GUIDs are shown as their usual paths.',
+        'Run count is the number exactly as stored. In the older 16-byte format (XP/Vista) the counter is commonly read as stored minus 5; that adjustment is not applied here.',
+      ],
       path,
     );
   },

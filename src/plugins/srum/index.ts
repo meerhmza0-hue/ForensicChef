@@ -30,7 +30,8 @@ export class SrumArtifact implements OpenedArtifact {
   search() { return []; }
   status(): StatusItem[] {
     const h = this.model.db.header;
-    const out: StatusItem[] = [{ label: `ESE ${h.stateName.toLowerCase()}`, tone: h.state === 3 ? 'ok' : 'warn' }];
+    // Only an unclean state is worth a mention.
+    const out: StatusItem[] = h.state === 3 ? [] : [{ label: `ESE ${h.stateName.toLowerCase()}`, tone: 'warn' }];
     const p = this.model.pairing;
     if (p) out.push({ label: `Names from ${p.fileName}`, tone: p.matchedSids ? 'info' : 'warn' });
     return out;
@@ -114,11 +115,16 @@ export const srumPlugin: ArtifactPlugin = {
     return ese.map((f, i) => ({ pluginId: 'srum', primary: f, related: i === 0 ? software : [], kind: 'SRUM database' }));
   },
   async open(claim: Claim, ctx: PluginContext): Promise<OpenedArtifact> {
+    await ctx.progress?.(`Reading ${claim.primary.name} into memory…`, 0.01);
     const bytes = await claim.primary.read();
+    await ctx.progress?.(`Computing SHA-256 of ${claim.primary.name}…`, 0.04);
     const sources: SourceRecord[] = [{ file: claim.primary, role: 'SRUM database', sha256AtLoad: await ctx.hash(bytes) }];
-    const model = new SrumModel(bytes);
+    const model = await SrumModel.open(bytes, (m, f) => ctx.progress?.(m, 0.08 + f * 0.84));
     const art = new SrumArtifact(ctx.newId('srum'), claim.primary.name, claim.primary.path, sources, model);
-    if (claim.related.some((f) => /^software$/i.test(f.name))) await attachSoftware(art, claim.related, ctx);
+    if (claim.related.some((f) => /^software$/i.test(f.name))) {
+      await ctx.progress?.('Reading SOFTWARE hive for user names…', 0.93);
+      await attachSoftware(art, claim.related, ctx);
+    }
     return art;
   },
 };

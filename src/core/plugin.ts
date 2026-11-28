@@ -158,6 +158,8 @@ export interface PluginContext {
   /** Hash a file's bytes (local computation). */
   hash(bytes: Uint8Array): Promise<string>;
   newId(prefix: string): string;
+  /** Report progress to the page: a step description and, if known, a fraction from 0 to 1. */
+  progress?(msg: string, fraction?: number): void | Promise<void>;
 }
 
 /**

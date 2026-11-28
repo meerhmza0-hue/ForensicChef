@@ -28,13 +28,6 @@ export const UPCOMING: ToolCard[] = [
     accepts: ['*.lnk', '*.automaticDestinations-ms'],
   },
   {
-    title: '$MFT',
-    summary: 'File records, timestamps and deleted entries from the NTFS master file table.',
-    icon: ['M14 3H6v18h12V7z', 'M14 3v4h4', 'M9 13h6', 'M9 17h6'],
-    tone: 'gray',
-    accepts: ['$MFT'],
-  },
-  {
     title: 'Recycle Bin',
     summary: 'Original paths, sizes and delete times from $I files.',
     icon: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13'],

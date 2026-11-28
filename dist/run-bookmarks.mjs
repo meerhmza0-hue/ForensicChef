@@ -4231,8 +4231,13 @@ async function loadEvidence(plugins, files2, onProgress) {
     const plugin = plugins.find((p) => p.id === c.pluginId);
     onProgress?.(`Parsing ${c.primary.path}\u2026`);
     try {
-      const art = await plugin.open(c, context);
-      onProgress?.(`Verifying hashes for ${c.primary.path}\u2026`);
+      const ctx = { ...context, progress: onProgress ? async (m, f) => {
+        onProgress(m, f);
+        await nextFrame();
+      } : void 0 };
+      const art = await plugin.open(c, ctx);
+      onProgress?.(`Verifying SHA-256 of ${c.primary.path}\u2026`, 0.97);
+      await nextFrame();
       await verifySources(art);
       opened.push(art);
     } catch (e) {
@@ -4247,6 +4252,9 @@ async function verifySources(art) {
     s.sha256AtCheck = await sha256Hex(fresh);
     s.unchanged = s.sha256AtCheck === s.sha256AtLoad;
   }
+}
+function nextFrame() {
+  return new Promise((r) => setTimeout(r, 0));
 }
 
 // tools/csv.ts

@@ -1,13 +1,16 @@
 import type { ArtifactPlugin, Bookmark, EvidenceFile, GotoRef, OpenedArtifact, ResultTable, Row, TreeNode } from '../core/plugin';
 import { fromFile, loadEvidence } from '../core/loader';
-import { clear, h, icon } from './dom';
+import { clear, h, icon, pathIcon } from './dom';
+import { brandLink, networkBlocked } from './chrome';
+import { themeToggle } from './theme';
+import { hasValues, PROPERTY_COLUMN, splitTz, tablesZones, tzBanner, tzChip, tzLabel } from './tz';
 import { hexDump } from './hexdump';
 
 const MAX_ROWS = 5000;
 const CATEGORIES = ['SAM', 'SOFTWARE', 'SYSTEM', 'NTUSER', 'Other'];
-/** Hive colours: readable on the dark theme, differing in lightness as well as hue. */
 const SECTION_ORDER = ['Accounts', 'Execution', 'Persistence', 'Files and folders', 'Devices', 'Network', 'Internet', 'Installed software', 'Security settings', 'System information'];
-const HIVE_COLORS = ['#58A6FF', '#F0883E', '#3FB950', '#D2A8FF', '#E3B341', '#FF7B9C', '#56D4DD', '#A5D6A7'];
+/** Hive colours come from CSS (--h0..--h7) so each theme picks readable shades. */
+const HIVE_COLORS = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `var(--h${i})`);
 
 type ViewKind = 'overview' | 'node' | 'bookmark' | 'search' | 'welcome';
 
@@ -23,6 +26,9 @@ interface TreeEntry {
 
 export class App {
   private plugins: ArtifactPlugin[];
+  private plugin: ArtifactPlugin;
+  /** Removes every window listener when the tool page is left. */
+  private life = new AbortController();
   private artifacts: OpenedArtifact[] = [];
   private treeEls = new Map<string, Map<string, TreeEntry>>();
   private current: { kind: ViewKind; art?: OpenedArtifact; table?: ResultTable; key?: string } = { kind: 'welcome' };
@@ -48,12 +54,26 @@ export class App {
   private folderInput!: HTMLInputElement;
   private busy!: HTMLElement;
 
-  constructor(root: HTMLElement, plugins: ArtifactPlugin[]) {
+  constructor(root: HTMLElement, plugin: ArtifactPlugin) {
     this.root = root;
-    this.plugins = plugins;
+    this.plugin = plugin;
+    this.plugins = [plugin];
     this.build();
     this.renderContent();
     this.renderStatus();
+  }
+
+  /** True when evidence is loaded (leaving the page would drop it). */
+  hasEvidence(): boolean {
+    return this.artifacts.length > 0;
+  }
+
+  /** Tear down: drop listeners and every reference to loaded evidence. */
+  destroy() {
+    this.life.abort();
+    this.artifacts = [];
+    this.treeEls.clear();
+    this.current = { kind: 'welcome' };
   }
 
   // ---------- layout ----------
@@ -77,12 +97,13 @@ export class App {
     const header = h(
       'header',
       { class: 'top' },
-      h('div', { class: 'brand' }, 'Forensic', h('span', {}, 'Chef')),
-      h('span', { class: 'crumb' }, '/ Registry'),
+      brandLink(),
+      h('nav', { class: 'crumb', 'aria-label': 'Breadcrumb' }, h('a', { href: '#/' }, 'All tools'), ' / ', h('span', { 'aria-current': 'page' }, this.plugin.card.title)),
       h('div', { class: 'grow' }),
       searchForm,
       h('button', { type: 'button', class: 'btn', onclick: () => this.fileInput.click() }, icon('file'), 'Open files'),
       h('button', { type: 'button', class: 'btn', onclick: () => this.folderInput.click() }, icon('folder'), 'Open folder'),
+      themeToggle(),
     );
 
     this.evidenceList = h('div', { class: 'evidence' });
@@ -116,15 +137,16 @@ export class App {
 
     // Drag and drop of files and folders.
     let depth = 0;
-    window.addEventListener('dragenter', (e) => { e.preventDefault(); depth++; this.overlay.classList.remove('hidden'); });
-    window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) this.overlay.classList.add('hidden'); });
-    window.addEventListener('dragover', (e) => e.preventDefault());
+    const signal = this.life.signal;
+    window.addEventListener('dragenter', (e) => { e.preventDefault(); depth++; this.overlay.classList.remove('hidden'); }, { signal });
+    window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) this.overlay.classList.add('hidden'); }, { signal });
+    window.addEventListener('dragover', (e) => e.preventDefault(), { signal });
     window.addEventListener('drop', (e) => {
       e.preventDefault();
       depth = 0;
       this.overlay.classList.add('hidden');
       if (e.dataTransfer) this.openDrop(e.dataTransfer);
-    });
+    }, { signal });
   }
 
   // ---------- loading ----------
@@ -155,6 +177,7 @@ export class App {
     this.setBusy(`Reading ${files.length} file${files.length === 1 ? '' : 's'}…`);
     try {
       const res = await loadEvidence(this.plugins, files, (m) => this.setBusy(m));
+      if (this.life.signal.aborted) return;
       this.artifacts.push(...res.opened);
       this.renderSide();
       if (res.opened.length) this.showOverview(res.opened[0]);
@@ -499,13 +522,16 @@ export class App {
       this.filter = filterInput.value;
       this.renderTableOnly();
     });
+    const zones = tablesZones(t);
+    if (this.current.kind === 'node') zones.add('utc'); // key last write in the path bar
+    const banner = tzBanner(zones);
     const tools = h('div', { class: 'tools' }, filterInput, h('span', { class: 'count' }, this.countText(rows.length, t.rows.length)));
 
     const tableWrap = h('div', { class: 'table-wrap' }, this.renderTable(t, rows));
     const details = h('div', { class: 'details' });
     const hexPane = h('pre', { class: 'hex', 'aria-label': 'Hex view' });
     const bottom = h('div', { class: 'bottom' }, h('div', { class: 'pane' }, h('h3', {}, 'Decoded'), details), h('div', { class: 'pane' }, h('h3', {}, 'Hex'), hexPane));
-    this.content.append(head, notes || '', tools, tableWrap, bottom);
+    this.content.append(head, notes || '', banner || '', tools, tableWrap, bottom);
     this.renderSelection(t);
     const sel = this.content.querySelector('tr.sel');
     sel?.scrollIntoView({ block: 'nearest' });
@@ -549,7 +575,7 @@ export class App {
                 this.sort = active && this.sort!.dir === 1 ? { key: c.key, dir: -1 } : active ? null : { key: c.key, dir: 1 };
                 this.renderTableOnly();
               },
-            }, c.label, active ? (this.sort!.dir === 1 ? ' ▲' : ' ▼') : ''),
+            }, hasValues(t, c.key) ? tzLabel(c.label, c.tz) : splitTz(c.label).text, active ? (this.sort!.dir === 1 ? ' ▲' : ' ▼') : ''),
           );
         }),
       ),
@@ -564,7 +590,13 @@ export class App {
       });
       for (const c of t.columns) {
         const v = r.cells[c.key] ?? '';
-        tr.append(h('td', { class: c.mono ? 'mono' : '', title: v.length > 60 ? v : undefined }, v));
+        if (c.key === PROPERTY_COLUMN) {
+          const p = splitTz(v);
+          tr.append(h('td', {}, p.text, p.tz ? tzChip(p.tz) : null));
+          continue;
+        }
+        const ctz = v ? r.cellTz?.[c.key] : undefined;
+        tr.append(h('td', { class: c.mono ? 'mono' : '', title: v.length > 60 ? v : undefined }, v, ctz ? tzChip(ctz) : null));
       }
       tbody.append(tr);
     }
@@ -592,8 +624,9 @@ export class App {
       return;
     }
     const pairs: [string, string][] = r.details || t.columns.map((c) => [c.label, r.cells[c.key] ?? '']);
+    const tzOf = new Map(t.columns.map((c) => [c.label, r.cellTz?.[c.key] ?? c.tz]));
     const dl = h('dl');
-    for (const [k, v] of pairs) dl.append(h('dt', {}, k), h('dd', {}, v));
+    for (const [k, v] of pairs) dl.append(h('dt', {}, v ? tzLabel(k, tzOf.get(k)) : splitTz(k).text), h('dd', {}, v));
     details.append(dl);
     if (r.goto && this.current.kind !== 'node') {
       const ref = r.goto;
@@ -603,19 +636,25 @@ export class App {
   }
 
   private welcome(): HTMLElement {
+    const c = this.plugin.card;
     return h(
       'div',
-      { class: 'welcome' },
-      h('div', { class: 'shield' }, icon('shield')),
+      { class: `welcome tone-${c.tone}` },
+      h('span', { class: 'card-icon big' }, pathIcon(c.icon, 34)),
       h('h1', {}, 'Open registry evidence'),
       h('p', {}, 'Load SAM, SYSTEM, SOFTWARE or NTUSER.DAT hives. Add their .LOG1 and .LOG2 files, or open the whole folder, and transaction logs are applied in memory automatically.'),
       h(
         'div',
-        { class: 'choices' },
-        h('button', { type: 'button', class: 'btn primary', onclick: () => this.fileInput.click() }, icon('file'), 'Open file(s)'),
-        h('button', { type: 'button', class: 'btn primary', onclick: () => this.folderInput.click() }, icon('folder'), 'Open registry folder'),
+        { class: 'dropzone' },
+        h(
+          'div',
+          { class: 'choices' },
+          h('button', { type: 'button', class: 'btn primary big', onclick: () => this.fileInput.click() }, icon('file', 18), 'Select hive files'),
+          h('button', { type: 'button', class: 'btn big', onclick: () => this.folderInput.click() }, icon('folder', 18), 'Select a folder'),
+        ),
+        h('span', { class: 'muted' }, 'or drop files or a folder anywhere on this page'),
+        h('div', { class: 'chips' }, c.accepts.map((x) => h('span', { class: 'chip' }, x))),
       ),
-      h('p', { class: 'muted' }, 'Or drag files or a folder anywhere on this page.'),
       h(
         'ul',
         { class: 'promises' },
@@ -630,8 +669,7 @@ export class App {
 
   private renderStatus() {
     clear(this.statusBar);
-    const csp = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') || '';
-    const offline = /connect-src 'none'/.test(csp);
+    const offline = networkBlocked();
     this.statusBar.append(
       h('span', { class: offline ? 'ok' : 'warn' }, offline ? '● Offline: network blocked by page policy' : '● Network policy missing'),
       h('span', {}, 'Read-only'),

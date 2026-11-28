@@ -1,4 +1,4 @@
-import type { Bookmark, Column, ResultTable, Row } from '../../../core/plugin';
+import type { Bookmark, Column, ResultTable, Row, TimeZoneTag } from '../../../core/plugin';
 import { filetimeFromBytes, filetimeToString } from '../../../core/time';
 import type { Hive, RegKey, RegValue } from '../hive';
 import { decodeValue, regMultiString, regString } from '../values';
@@ -49,6 +49,19 @@ export function currentControlSet(h: Hive): string {
   const n = num(sel, 'Current') ?? num(sel, 'Default') ?? 1;
   const name = `ControlSet${String(n).padStart(3, '0')}`;
   return h.get(name) ? name : 'ControlSet001';
+}
+
+/**
+ * Time zone of a date written as text (e.g. task XML "2021-03-01T10:00:00Z").
+ * Read only from the text: Z is UTC, +hh:mm / -hh:mm is an offset, neither is
+ * no time zone. Nothing is converted.
+ */
+export function textDateTz(s: string): TimeZoneTag | undefined {
+  const t = s.trim();
+  if (!t) return undefined;
+  if (/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/i.test(t)) return 'utc';
+  if (/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?[+-]\d{2}:\d{2}$/.test(t)) return 'offset';
+  return 'none';
 }
 
 export function row(ctx: BookmarkCtx, key: RegKey, rowKey: string, cells: Record<string, string>, valueName?: string): Row {

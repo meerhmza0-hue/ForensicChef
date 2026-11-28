@@ -5,7 +5,7 @@ import { filetimeFromBytes, filetimeToString } from '../../../core/time';
 import type { RegKey } from '../hive';
 import { decodeValue, regMultiString } from '../values';
 import {
-  col, lastWrite, notFound, num, qwordTime, row, splitTime, str, systemTime, table, u16, u32, utf16Strings, yesNo,
+  col, lastWrite, notFound, num, qwordTime, row, splitTime, str, systemTime, table, textDateTz, u16, u32, utf16Strings, yesNo,
   type BookmarkCtx, type BookmarkDef,
 } from './util';
 
@@ -119,6 +119,8 @@ const tasks: BookmarkDef = {
         lastWrite: lastWrite(t),
         id: t.name,
       }, 'DynamicInfo');
+      const regTz = textDateTz(r.cells.registered);
+      if (regTz) r.cellTz = { registered: regTz };
       if (hidden || !tr) r.tone = 'warn';
       const desc = str(t, 'Description');
       if (desc) r.details = [['Description', desc]];
@@ -357,7 +359,7 @@ const msi: BookmarkDef = {
     rows.sort((a, b) => a.cells.name.localeCompare(b.cells.name));
     return table(
       'MSI products',
-      [col('name', 'Product'), col('version', 'Version'), col('publisher', 'Publisher'), col('installDate', 'Install date'), col('source', 'Install source', true), col('pkg', 'Cached package', true), col('sid', 'Installed for', true), col('lastWrite', 'Key last write (UTC)', true)],
+      [col('name', 'Product'), col('version', 'Version'), col('publisher', 'Publisher'), col('installDate', 'Install date (no time zone)'), col('source', 'Install source', true), col('pkg', 'Cached package', true), col('sid', 'Installed for', true), col('lastWrite', 'Key last write (UTC)', true)],
       rows,
       ['Install source shows where the installer was run from (e.g. a Downloads folder or USB drive).'],
       base,

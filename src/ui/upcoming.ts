@@ -7,13 +7,6 @@ import type { ToolCard } from '../core/plugin';
  */
 export const UPCOMING: ToolCard[] = [
   {
-    title: 'Prefetch',
-    summary: 'Run counts, last run times and files loaded, from .pf files.',
-    icon: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 7v5l3 3'],
-    tone: 'teal',
-    accepts: ['*.pf'],
-  },
-  {
     title: 'Event logs',
     summary: 'Read .evtx files and filter by event ID, channel and time.',
     icon: ['M8 6h12', 'M8 12h12', 'M8 18h12', 'M4 6h.01', 'M4 12h.01', 'M4 18h.01'],

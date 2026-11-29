@@ -4,6 +4,7 @@ import { App } from './app';
 import { SrumApp } from './srum';
 import { AmcacheApp } from './amcache';
 import { NtfsApp } from './ntfs';
+import { PrefetchApp } from './prefetch';
 import { DiskApp } from './disk';
 import { renderHome } from './home';
 
@@ -15,7 +16,7 @@ import { renderHome } from './home';
  * from memory.
  */
 export class Shell {
-  private app?: App | SrumApp | AmcacheApp | NtfsApp;
+  private app?: App | SrumApp | AmcacheApp | NtfsApp | PrefetchApp;
   private appRoute?: string;
   private route = '';
   private reverting = false;
@@ -56,7 +57,7 @@ export class Shell {
     this.appRoute = undefined;
     clear(this.root);
     if (plugin) {
-      this.app = plugin.layout === 'by-app' ? new SrumApp(this.root, plugin) : plugin.layout === 'dashboard' ? new AmcacheApp(this.root, plugin) : plugin.layout === 'ntfs' ? new NtfsApp(this.root, plugin) : plugin.layout === 'disk' ? new DiskApp(this.root, plugin) : new App(this.root, plugin);
+      this.app = plugin.layout === 'by-app' ? new SrumApp(this.root, plugin) : plugin.layout === 'dashboard' ? new AmcacheApp(this.root, plugin) : plugin.layout === 'ntfs' ? new NtfsApp(this.root, plugin) : plugin.layout === 'disk' ? new DiskApp(this.root, plugin) : plugin.layout === 'prefetch' ? new PrefetchApp(this.root, plugin) : new App(this.root, plugin);
       this.appRoute = plugin.route;
       document.title = `${plugin.card.title} · ForensicChef`;
     } else {

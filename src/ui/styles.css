@@ -414,3 +414,21 @@ tr.clickable { cursor: pointer; }
 @media (max-width: 640px) { .frow .fjoin { width: auto; } .frow .fcol, .frow .fval { width: 100%; } }
 .fbar input[type=search].filter { width: 320px; max-width: 100%; }
 .find input:focus-visible, .find select:focus-visible { outline: none; }
+
+/* prefetch: Data tab laid out like the Explorer */
+.pf-body { overflow: hidden; }
+.pf-explorer { flex: 1; min-height: 0; }
+.pf-explorer .side { display: flex; flex-direction: column; }
+.pf-explorer .content { overflow: auto; }
+.pf-item { display: flex; align-items: baseline; gap: 8px; }
+.pf-item .pf-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-item .n { flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.pf-item.selected .n { color: inherit; }
+.pf-item.warn .pf-name { color: var(--warn); }
+.pf-files .pf-item { font-size: 12px; padding: 3px 10px; }
+.pf-findwrap { padding: 0 6px 6px; }
+.pf-find { width: 100%; }
+.pf-hex { padding: 10px 16px; overflow: auto; }
+.pathbar.slim { padding: 6px 16px; }
+.dash table.fixed col.c-note { width: 30%; }
+@media (max-width: 760px) { .pf-explorer { flex-direction: column; } .pf-explorer .side { width: auto; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); resize: none; } }

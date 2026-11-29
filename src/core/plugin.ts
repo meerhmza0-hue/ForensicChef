@@ -19,6 +19,11 @@ export interface EvidenceFile {
   peek(n: number): Promise<Uint8Array>;
   /** Read the whole file. The result must be treated as read-only. */
   read(): Promise<Uint8Array>;
+  /**
+   * Read `length` bytes from `offset` (fewer at the end of the file). Used
+   * for files too big to hold in memory ($MFT, $J). Read-only.
+   */
+  readRange(offset: number, length: number): Promise<Uint8Array>;
 }
 
 /** A group of files a plugin wants to open together (a hive and its logs). */
@@ -144,7 +149,8 @@ export interface OpenedArtifact {
   /** Resolve a node path (ancestors first) so the UI can expand to it. */
   pathTo(nodeId: string): string[];
   bookmarks(): Bookmark[];
-  search(query: string, limit: number): SearchHit[];
+  /** `scope` limits the search to key names, value names or string value data. */
+  search(query: string, limit: number, scope?: 'all' | 'keys' | 'names' | 'data'): SearchHit[];
   status(): StatusItem[];
   /** Facts about the artifact for its overview page. */
   info?(): [string, string][];
@@ -157,6 +163,8 @@ export interface OpenedArtifact {
 export interface PluginContext {
   /** Hash a file's bytes (local computation). */
   hash(bytes: Uint8Array): Promise<string>;
+  /** Hash a file by reading it in slices (for files too big to read whole). */
+  hashFile?(file: EvidenceFile, onProgress?: (fraction: number) => void | Promise<void>): Promise<string>;
   newId(prefix: string): string;
   /** Report progress to the page: a step description and, if known, a fraction from 0 to 1. */
   progress?(msg: string, fraction?: number): void | Promise<void>;
@@ -192,7 +200,7 @@ export interface ArtifactPlugin {
    * panes. 'by-app': app list first, used by SRUM. 'dashboard': Dashboard and
    * Data tabs, used by Amcache.
    */
-  layout?: 'explorer' | 'by-app' | 'dashboard';
+  layout?: 'explorer' | 'by-app' | 'dashboard' | 'ntfs' | 'disk';
   /**
    * Look at the batch and claim the files this plugin can open. Claimed
    * files are removed from the batch before the next plugin looks.

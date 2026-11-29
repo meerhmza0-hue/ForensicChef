@@ -71,3 +71,14 @@ await build({
   logLevel: 'error',
 });
 console.log('dist/run-bookmarks.mjs');
+
+await build({
+  entryPoints: ['tools/compare-mftecmd.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node18',
+  outfile: 'dist/compare-mftecmd.mjs',
+  logLevel: 'error',
+});
+console.log('dist/compare-mftecmd.mjs');

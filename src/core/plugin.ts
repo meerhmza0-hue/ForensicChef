@@ -15,6 +15,11 @@ export interface EvidenceFile {
   /** Path relative to the chosen folder, or the name for loose files. */
   path: string;
   size: number;
+  /**
+   * Last modified time of the file as the browser sees it (ms since 1970,
+   * UTC). This is the opened copy's time, which copying can change.
+   */
+  lastModified?: number;
   /** Read the first `n` bytes (used for format detection). */
   peek(n: number): Promise<Uint8Array>;
   /** Read the whole file. The result must be treated as read-only. */

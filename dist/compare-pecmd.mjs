@@ -1,5 +1,5 @@
 // tools/compare-pecmd.ts
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 
@@ -639,14 +639,439 @@ function exePath(p) {
   return "";
 }
 
+// src/core/bytes.ts
+function latin1(b) {
+  let s = "";
+  for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+  return s;
+}
+var utf16Decoder = new TextDecoder("utf-16le", { fatal: false });
+function utf16(b) {
+  const even = b.length & ~1;
+  return utf16Decoder.decode(b.subarray(0, even));
+}
+function guidAt(b, o = 0) {
+  if (b.length < o + 16) return "";
+  const v = new DataView(b.buffer, b.byteOffset + o, 16);
+  const h = (n, w) => n.toString(16).padStart(w, "0");
+  const d1 = h(v.getUint32(0, true), 8);
+  const d2 = h(v.getUint16(4, true), 4);
+  const d3 = h(v.getUint16(6, true), 4);
+  let d4 = "";
+  for (let i = 8; i < 10; i++) d4 += h(v.getUint8(i), 2);
+  let d5 = "";
+  for (let i = 10; i < 16; i++) d5 += h(v.getUint8(i), 2);
+  return `{${d1}-${d2}-${d3}-${d4}-${d5}}`.toUpperCase();
+}
+
+// src/plugins/ntfs/structs.ts
+function fileRef(v, o) {
+  const lo = v.getUint32(o, true);
+  const hi = v.getUint16(o + 4, true);
+  return { entry: hi * 4294967296 + lo, seq: v.getUint16(o + 6, true) };
+}
+function dv(b) {
+  return new DataView(b.buffer, b.byteOffset, b.byteLength);
+}
+function applyFixups(src, sector = 512) {
+  const bytes = src.slice();
+  if (bytes.length < 8) return { bytes, ok: false, checked: false };
+  const v = dv(bytes);
+  const off = v.getUint16(4, true);
+  const count = v.getUint16(6, true);
+  if (count < 2 || off + count * 2 > bytes.length) return { bytes, ok: false, checked: false };
+  const check = v.getUint16(off, true);
+  let ok = true;
+  for (let i = 1; i < count; i++) {
+    const pos = i * sector - 2;
+    if (pos + 2 > bytes.length) break;
+    if (v.getUint16(pos, true) !== check) ok = false;
+    bytes[pos] = bytes[off + i * 2];
+    bytes[pos + 1] = bytes[off + i * 2 + 1];
+  }
+  return { bytes, ok, checked: true };
+}
+function parseStdInfo(b, o, len) {
+  if (len < 48 || o + 48 > b.length) return void 0;
+  const v = dv(b);
+  const si = {
+    created: v.getBigUint64(o, true),
+    modified: v.getBigUint64(o + 8, true),
+    recordChanged: v.getBigUint64(o + 16, true),
+    accessed: v.getBigUint64(o + 24, true),
+    flags: v.getUint32(o + 32, true),
+    maxVersions: v.getUint32(o + 36, true),
+    version: v.getUint32(o + 40, true),
+    classId: v.getUint32(o + 44, true)
+  };
+  if (len >= 72 && o + 72 <= b.length) {
+    si.ownerId = v.getUint32(o + 48, true);
+    si.securityId = v.getUint32(o + 52, true);
+    si.quota = v.getBigUint64(o + 56, true);
+    si.usn = v.getBigUint64(o + 64, true);
+  }
+  return si;
+}
+function parseFileName(b, o, len) {
+  if (len < 66 || o + 66 > b.length) return void 0;
+  const v = dv(b);
+  const n = b[o + 64];
+  if (o + 66 + n * 2 > b.length || 66 + n * 2 > len) return void 0;
+  return {
+    parent: fileRef(v, o),
+    created: v.getBigUint64(o + 8, true),
+    modified: v.getBigUint64(o + 16, true),
+    recordChanged: v.getBigUint64(o + 24, true),
+    accessed: v.getBigUint64(o + 32, true),
+    allocatedSize: v.getBigUint64(o + 40, true),
+    realSize: v.getBigUint64(o + 48, true),
+    flags: v.getUint32(o + 56, true),
+    reparse: v.getUint32(o + 60, true),
+    namespace: b[o + 65],
+    name: utf16(b.subarray(o + 66, o + 66 + n * 2))
+  };
+}
+function attributes(b, first, end) {
+  const out = [];
+  const v = dv(b);
+  let o = first;
+  const stop = Math.min(end, b.length);
+  while (o + 16 <= stop) {
+    const type = v.getUint32(o, true);
+    if (type === 4294967295) break;
+    const length = v.getUint32(o + 4, true);
+    if (length < 16 || o + length > stop || length % 8) break;
+    const nonResident = b[o + 8] !== 0;
+    const nameLen = b[o + 9];
+    const nameOff = v.getUint16(o + 10, true);
+    const name = nameLen && nameOff + nameLen * 2 <= length ? utf16(b.subarray(o + nameOff, o + nameOff + nameLen * 2)) : "";
+    const a = { type, offset: o, length, nonResident, name, flags: v.getUint16(o + 12, true), id: v.getUint16(o + 14, true) };
+    if (!nonResident) {
+      if (length >= 24) {
+        a.valueLength = v.getUint32(o + 16, true);
+        a.valueOffset = o + v.getUint16(o + 20, true);
+        if (a.valueOffset + a.valueLength > o + length) a.valueLength = Math.max(0, o + length - a.valueOffset);
+      }
+    } else if (length >= 64) {
+      a.startVcn = v.getBigUint64(o + 16, true);
+      a.lastVcn = v.getBigUint64(o + 24, true);
+      a.runListOffset = o + v.getUint16(o + 32, true);
+      a.allocatedSize = v.getBigUint64(o + 40, true);
+      a.realSize = v.getBigUint64(o + 48, true);
+      a.initializedSize = v.getBigUint64(o + 56, true);
+    }
+    out.push(a);
+    o += length;
+  }
+  return out;
+}
+
+// src/plugins/ntfs/record.ts
+function zoneText(b) {
+  let s = latin1(b);
+  if (b.length >= 2 && b[0] === 255 && b[1] === 254) s = utf16(b.subarray(2));
+  return s.replace(/\u0000+$/, "");
+}
+function reparseTarget(b, o, len) {
+  if (len < 8 || o + 8 > b.length) return void 0;
+  const v = dv(b);
+  const tag = v.getUint32(o, true);
+  if (tag !== 2684354572 && tag !== 2684354563) return { tag };
+  const base = o + 8 + (tag === 2684354572 ? 12 : 8);
+  if (o + 16 > b.length) return { tag };
+  const subOff = v.getUint16(o + 8, true);
+  const subLen = v.getUint16(o + 10, true);
+  const prOff = v.getUint16(o + 12, true);
+  const prLen = v.getUint16(o + 14, true);
+  const read = (off, n) => n && base + off + n <= b.length ? utf16(b.subarray(base + off, base + off + n)) : "";
+  const print = read(prOff, prLen);
+  const sub = read(subOff, subLen);
+  return { tag, target: print || sub };
+}
+function parseFileRecord(raw, fixups = true) {
+  if (raw.length < 48) return void 0;
+  const signature = latin1(raw.subarray(0, 4));
+  if (signature !== "FILE" && signature !== "BAAD") return void 0;
+  const { bytes, ok } = fixups ? applyFixups(raw) : { bytes: raw.slice(), ok: true };
+  const v = dv(bytes);
+  const first = v.getUint16(20, true);
+  const used = v.getUint32(24, true);
+  const rec = {
+    signature,
+    fixupOk: ok,
+    lsn: v.getBigUint64(8, true),
+    seq: v.getUint16(16, true),
+    links: v.getUint16(18, true),
+    flags: v.getUint16(22, true),
+    usedSize: used,
+    allocatedSize: v.getUint32(28, true),
+    base: fileRef(v, 32),
+    nextAttrId: v.getUint16(40, true),
+    attrs: [],
+    fns: [],
+    ads: [],
+    loggedStreams: [],
+    hasAttributeList: false,
+    bytes
+  };
+  if (first >= 48) rec.recordNumber = v.getUint32(44, true);
+  if (first < 24 || first >= bytes.length) return rec;
+  rec.attrs = attributes(bytes, first, Math.min(bytes.length, used || bytes.length));
+  for (const a of rec.attrs) {
+    const res = !a.nonResident && a.valueOffset !== void 0 && a.valueLength !== void 0;
+    switch (a.type) {
+      case 16:
+        if (res) rec.si = parseStdInfo(bytes, a.valueOffset, a.valueLength);
+        break;
+      case 32:
+        rec.hasAttributeList = true;
+        break;
+      case 48:
+        if (res) {
+          const fn = parseFileName(bytes, a.valueOffset, a.valueLength);
+          if (fn) rec.fns.push(fn);
+        }
+        break;
+      case 64:
+        if (res && a.valueLength >= 16) rec.objectId = guidAt(bytes, a.valueOffset);
+        break;
+      case 128: {
+        const size = a.nonResident ? Number(a.realSize ?? 0n) : a.valueLength ?? 0;
+        if (!a.name) {
+          if (!a.nonResident || a.startVcn === 0n) {
+            rec.dataSize = size;
+            rec.dataResident = !a.nonResident;
+          }
+        } else if (!a.nonResident || a.startVcn === 0n) {
+          const ads = { name: a.name, size, resident: !a.nonResident };
+          if (res && a.valueLength <= 4096 && /zone\.identifier|smartscreen/i.test(a.name)) ads.text = zoneText(bytes.subarray(a.valueOffset, a.valueOffset + a.valueLength));
+          else if (a.nonResident && /zone\.identifier|smartscreen/i.test(a.name)) ads.text = "(Not in $MFT: this stream is stored in clusters outside the record)";
+          rec.ads.push(ads);
+        }
+        break;
+      }
+      case 192:
+        if (res) {
+          const r = reparseTarget(bytes, a.valueOffset, a.valueLength);
+          if (r) {
+            rec.reparseTag = r.tag;
+            rec.reparseTarget = r.target;
+          }
+        }
+        break;
+      case 256:
+        rec.loggedStreams.push(a.name || "(no name)");
+        break;
+    }
+  }
+  return rec;
+}
+function preferredName(fns) {
+  return fns.find((f) => f.namespace === 1 || f.namespace === 3) ?? fns.find((f) => f.namespace === 0) ?? fns[0];
+}
+
+// src/plugins/prefetch/mftlookup.ts
+async function lookupPrefetchInMft(file, progress) {
+  const head = await file.readRange(0, 4096);
+  const alloc = head.length >= 32 ? head[28] | head[29] << 8 | head[30] << 16 : 0;
+  const size = alloc === 4096 ? 4096 : 1024;
+  const n = Math.floor(file.size / size);
+  const dirs = /* @__PURE__ */ new Map();
+  const found = [];
+  const hash = new Sha256();
+  let newest = 0n;
+  let index = 0;
+  for (let off = 0; off < file.size; off += SLICE) {
+    const chunk = await file.readRange(off, Math.min(SLICE, file.size - off));
+    hash.update(chunk);
+    for (let o = 0; o + size <= chunk.length && index < n; o += size, index++) {
+      const raw = chunk.subarray(o, o + size);
+      if (raw[0] !== 70 || raw[1] !== 73 || raw[2] !== 76 || raw[3] !== 69) continue;
+      const rec = parseFileRecord(raw);
+      if (!rec) continue;
+      if (rec.si && rec.flags & 1 && rec.si.modified > newest) newest = rec.si.modified;
+      const fn = preferredName(rec.fns);
+      if (!fn) continue;
+      if (rec.flags & 2) {
+        if (rec.flags & 1) dirs.set(index, { name: fn.name, parent: fn.parent.entry });
+        continue;
+      }
+      if (!/\.pf$/i.test(fn.name)) continue;
+      found.push({
+        record: index,
+        seq: rec.seq,
+        inUse: (rec.flags & 1) !== 0,
+        name: fn.name,
+        parentPath: "",
+        parent: fn.parent.entry,
+        si: rec.si ? { created: rec.si.created, modified: rec.si.modified, recordChanged: rec.si.recordChanged, accessed: rec.si.accessed } : void 0,
+        fn: { created: fn.created, modified: fn.modified, recordChanged: fn.recordChanged, accessed: fn.accessed },
+        size: rec.dataSize
+      });
+    }
+    await progress?.(`Looking up .pf files in $MFT\u2026 ${index.toLocaleString("en-US")} of ${n.toLocaleString("en-US")} records`, Math.min(1, (off + SLICE) / file.size));
+  }
+  const pathOf = (r) => {
+    const parts = [];
+    for (let i = 0, cur = r; i < 64 && cur !== 5; i++) {
+      const d = dirs.get(cur);
+      if (!d) return parts.length ? `?\\${parts.reverse().join("\\")}` : "?";
+      parts.push(d.name);
+      cur = d.parent;
+    }
+    return `\\${parts.reverse().join("\\")}`;
+  };
+  const byName = /* @__PURE__ */ new Map();
+  for (const f of found) {
+    f.parentPath = pathOf(f.parent);
+    if (!/(^|\\)prefetch$/i.test(f.parentPath)) continue;
+    const { parent: _p, ...rec } = f;
+    const k = f.name.toLowerCase();
+    byName.set(k, [...byName.get(k) ?? [], rec].sort((a, b) => Number(b.inUse) - Number(a.inUse)));
+  }
+  return { file, sha256: hash.hex(), records: n, byName, newestModified: newest };
+}
+
+// src/plugins/ntfs/boot.ts
+function isNtfsBoot(b) {
+  return b.length >= 512 && latin1(b.subarray(3, 11)) === "NTFS    ";
+}
+
+// src/plugins/ntfs/mft.ts
+var T = (s) => `${s} (UTC)`;
+var MFT_COLUMNS = [
+  { key: "entry", label: "Entry", mono: true },
+  { key: "seq", label: "Sequence", mono: true },
+  { key: "inUse", label: "In use" },
+  { key: "parentEntry", label: "Parent entry", mono: true },
+  { key: "parentSeq", label: "Parent sequence", mono: true },
+  { key: "parentPath", label: "Parent path" },
+  { key: "name", label: "File name" },
+  { key: "ext", label: "Extension" },
+  { key: "size", label: "File size", mono: true },
+  { key: "links", label: "Link count (record header)", mono: true },
+  { key: "dir", label: "Directory" },
+  { key: "hasAds", label: "Has ADS" },
+  { key: "isAds", label: "Is ADS" },
+  { key: "nameType", label: "Name type" },
+  { key: "si0", label: T("SI created"), mono: true },
+  { key: "fn0", label: T("FN created"), mono: true },
+  { key: "si1", label: T("SI modified"), mono: true },
+  { key: "fn1", label: T("FN modified"), mono: true },
+  { key: "si2", label: T("SI record changed"), mono: true },
+  { key: "fn2", label: T("FN record changed"), mono: true },
+  { key: "si3", label: T("SI accessed"), mono: true },
+  { key: "fn3", label: T("FN accessed"), mono: true },
+  { key: "siFlags", label: "SI flags" },
+  { key: "usn", label: "Update sequence number", mono: true },
+  { key: "lsn", label: "$LogFile sequence number", mono: true },
+  { key: "secId", label: "Security ID", mono: true },
+  { key: "objectId", label: "Object ID", mono: true },
+  { key: "reparse", label: "Reparse target" },
+  { key: "lus", label: "Logged utility stream" },
+  { key: "zone", label: "Zone.Identifier contents" },
+  { key: "pathNote", label: "Path note" },
+  { key: "recFlags", label: "Record flags" },
+  { key: "note", label: "Record note" }
+];
+
+// src/plugins/ntfs/logfile.ts
+function isLogFile(head) {
+  const m = latin1(head.subarray(0, 4));
+  return (m === "RSTR" || m === "CHKD") && head.length >= 48;
+}
+var T2 = (s) => `${s} (UTC)`;
+var LOG_COLUMNS = [
+  { key: "lsn", label: "LSN", mono: true },
+  { key: "redoOp", label: "Redo operation" },
+  { key: "undoOp", label: "Undo operation" },
+  { key: "mftRecord", label: "MFT record", mono: true },
+  { key: "name", label: "File name (decoded)" },
+  { key: "fileRef", label: "File entry / seq (decoded)", mono: true },
+  { key: "parent", label: "Parent entry / seq (decoded)", mono: true },
+  { key: "parentPath", label: "Parent path (from $MFT)" },
+  { key: "timesFrom", label: "Times from" },
+  { key: "c", label: T2("Created"), mono: true },
+  { key: "m", label: T2("Modified"), mono: true },
+  { key: "r", label: T2("Record changed"), mono: true },
+  { key: "a", label: T2("Accessed"), mono: true },
+  { key: "path", label: "Path of that record now ($MFT)" },
+  { key: "sizes", label: "Sizes (decoded)" },
+  { key: "attrs", label: "File attributes (decoded)" },
+  { key: "decodedFrom", label: "Decoded from" },
+  { key: "detail", label: "Decoded details" },
+  { key: "txn", label: "Transaction", mono: true },
+  { key: "prev", label: "Previous LSN", mono: true },
+  { key: "undoNext", label: "Undo next LSN", mono: true },
+  { key: "type", label: "Record type" },
+  { key: "targetAttr", label: "Target attribute", mono: true },
+  { key: "vcn", label: "Target VCN", mono: true },
+  { key: "cbo", label: "Cluster block offset", mono: true },
+  { key: "recOff", label: "Record offset", mono: true },
+  { key: "attrOff", label: "Attribute offset", mono: true },
+  { key: "lcns", label: "LCNs", mono: true },
+  { key: "redoLen", label: "Redo length", mono: true },
+  { key: "redo", label: "Redo data", mono: true },
+  { key: "undoLen", label: "Undo length", mono: true },
+  { key: "undo", label: "Undo data", mono: true },
+  { key: "where", label: "Found in" },
+  { key: "offset", label: "File offset", mono: true },
+  { key: "note", label: "Note" }
+];
+
+// src/plugins/ntfs/i30.ts
+var T3 = (s) => `${s} (UTC)`;
+var I30_COLUMNS = [
+  { key: "offset", label: "Offset", mono: true },
+  { key: "slack", label: "From slack" },
+  { key: "entry", label: "Entry", mono: true },
+  { key: "seq", label: "Sequence", mono: true },
+  { key: "name", label: "File name" },
+  { key: "nameType", label: "Name type" },
+  { key: "flags", label: "Flags" },
+  { key: "parentEntry", label: "Parent entry", mono: true },
+  { key: "parentSeq", label: "Parent sequence", mono: true },
+  { key: "parentPath", label: "Parent path" },
+  { key: "c", label: T3("Created"), mono: true },
+  { key: "m", label: T3("Modified"), mono: true },
+  { key: "r", label: T3("Record changed"), mono: true },
+  { key: "a", label: T3("Accessed"), mono: true },
+  { key: "alloc", label: "Allocated size", mono: true },
+  { key: "real", label: "Real size", mono: true },
+  { key: "vcn", label: "Block VCN", mono: true }
+];
+
+// src/plugins/ntfs/index.ts
+var J_NAME = /(^|[\\/:._ -])\$?j$|usnjrnl|\$j[._ -]|^j\.bin$/i;
+var MAX_NAME = /(^|[\\/:._ -])\$?max$|usnjrnl.*max/i;
+async function ntfsKind(f) {
+  if (!f.size) return void 0;
+  const head = await f.peek(512);
+  const sig = latin1(head.subarray(0, 4));
+  if (isNtfsBoot(head)) return "boot";
+  if (isLogFile(head)) return "logfile";
+  if (sig === "FILE" || sig === "BAAD") return f.size >= 1024 ? "mft" : void 0;
+  if (sig === "INDX") return "i30";
+  if (MAX_NAME.test(f.name) && f.size >= 32 && f.size <= 64) return "max";
+  if (J_NAME.test(f.name)) return "usn";
+  if (head.length >= 64) {
+    const v = new DataView(head.buffer, head.byteOffset, head.byteLength);
+    const len = v.getUint32(0, true);
+    const major = v.getUint16(4, true);
+    if (len >= 60 && len <= 4096 && len % 8 === 0 && (major === 2 || major === 3) && v.getUint16(major === 2 ? 58 : 74, true) === (major === 2 ? 60 : 76)) return "usn";
+  }
+  return void 0;
+}
+
 // src/plugins/prefetch/index.ts
 var PrefetchArtifact = class {
-  constructor(id, title, subtitle, sources, entries2) {
+  constructor(id, title, subtitle, sources, entries2, mft) {
     this.id = id;
     this.title = title;
     this.subtitle = subtitle;
     this.sources = sources;
     this.entries = entries2;
+    this.mft = mft;
   }
   pluginId = "prefetch";
   category = "Prefetch";
@@ -675,13 +1100,16 @@ var PrefetchArtifact = class {
 };
 async function prefetchFiles(files2) {
   const pf = [];
+  const mft = [];
   const other = [];
   for (const f of files2) {
     if (f.size >= 8 && looksLikePrefetch(await f.peek(4096))) pf.push(f);
+    else if (await ntfsKind(f) === "mft") mft.push(f);
     else other.push(f);
   }
-  return { pf, other };
+  return { pf, mft, other };
 }
+var MFT_ROLE = "$MFT (file system times)";
 var prefetchPlugin = {
   id: "prefetch",
   name: "Prefetch",
@@ -693,24 +1121,24 @@ var prefetchPlugin = {
     summary: "Run counts, last run times and files loaded, from .pf files.",
     icon: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7v5l3 3"],
     tone: "teal",
-    accepts: ["*.pf", "Prefetch folder"]
+    accepts: ["*.pf", "Prefetch folder", "$MFT (optional, for MACB times)"]
   },
   async claim(files2) {
-    const { pf } = await prefetchFiles(files2);
+    const { pf, mft } = await prefetchFiles(files2);
     if (!pf.length) return [];
-    return [{ pluginId: "prefetch", primary: pf[0], related: pf.slice(1), kind: "Prefetch files" }];
+    return [{ pluginId: "prefetch", primary: pf[0], related: [...pf.slice(1), ...mft.slice(0, 1)], kind: "Prefetch files" }];
   },
   async open(claim, ctx) {
-    const all = [claim.primary, ...claim.related];
+    const { pf: all, mft: mftFiles } = await prefetchFiles([claim.primary, ...claim.related]);
     const sources = [];
     const entries2 = [];
     for (let i = 0; i < all.length; i++) {
       const f = all[i];
-      if (i % 10 === 0) await ctx.progress?.(`Reading ${f.name} (${i + 1} of ${all.length})\u2026`, i / all.length * 0.95);
+      if (i % 10 === 0) await ctx.progress?.(`Reading ${f.name} (${i + 1} of ${all.length})\u2026`, i / all.length * (mftFiles.length ? 0.2 : 0.95));
       const bytes = await f.read();
       const sha2562 = await ctx.hash(bytes);
       sources.push({ file: f, role: "Prefetch file", sha256AtLoad: sha2562 });
-      const e = { id: i, file: f, sha256: sha2562, exePath: "", lastRun: "" };
+      const e = { id: i, file: f, sha256: sha2562, exePath: "", lastRun: "", mft: [] };
       try {
         const pf = parsePrefetch(bytes);
         e.exePath = exePath(pf);
@@ -724,8 +1152,14 @@ var prefetchPlugin = {
       }
       entries2.push(e);
     }
-    const title = all.length === 1 ? claim.primary.name : `${all.length} Prefetch files`;
-    return new PrefetchArtifact(ctx.newId("prefetch"), title, all.length === 1 ? claim.primary.path : "", sources, entries2);
+    let mft;
+    if (mftFiles.length) {
+      mft = await lookupPrefetchInMft(mftFiles[0], (m, f) => ctx.progress?.(m, 0.2 + f * 0.75));
+      sources.push({ file: mftFiles[0], role: MFT_ROLE, sha256AtLoad: mft.sha256 });
+      for (const e of entries2) e.mft = mft.byName.get(e.file.name.toLowerCase()) ?? [];
+    }
+    const title = all.length === 1 ? all[0].name : `${all.length} Prefetch files`;
+    return new PrefetchArtifact(ctx.newId("prefetch"), title, all.length === 1 ? all[0].path : "", sources, entries2, mft);
   }
 };
 
@@ -791,6 +1225,8 @@ var log = (s = "") => {
 var names = readdirSync(dir).filter((n) => statSync(join(dir, n)).isFile()).sort();
 var hashBefore = new Map(names.map((n) => [n, createHash("sha256").update(readFileSync(join(dir, n))).digest("hex")]));
 var files = names.map((n) => fromBytes(n, new Uint8Array(readFileSync(join(dir, n))), n));
+var mftPath = opt("mft");
+if (mftPath) files.push(bigFile(mftPath));
 var claims = await prefetchPlugin.claim(files);
 var art = claims.length ? await prefetchPlugin.open(claims[0], context) : void 0;
 var entries = art?.entries ?? [];
@@ -801,6 +1237,68 @@ log(`Hash in name differs from hash inside: ${entries.filter((e) => e.hashMatch 
 log(`Total runs: ${entries.reduce((s, e) => s + (e.pf?.runCount ?? 0), 0)}; stored run times: ${runTimeline(entries).length}`);
 var warn = entries.filter((e) => e.pf?.warnings.length);
 log(`Reader notes: ${warn.length ? warn.map((e) => `${e.file.name}: ${e.pf.warnings.join("; ")}`).join(" | ") : "none"}`);
+if (art?.mft) {
+  const m = art.mft;
+  const inPf = [...m.byName.values()].reduce((s, v) => s + v.length, 0);
+  log("");
+  log(`$MFT: ${mftPath}, ${m.records} records, SHA-256 ${m.sha256}`);
+  log(`.pf records in a Prefetch folder: ${inPf}; loaded .pf files found: ${entries.filter((e) => e.mft.length).length} of ${entries.length}; newest SI modified in $MFT: ${filetimeToString(m.newestModified)}`);
+  const ce = entries.find((e) => /^CMD\.EXE-0BD30981\.pf$/i.test(e.file.name));
+  if (ce?.mft[0]) {
+    const r = ce.mft[0];
+    log(`Example ${ce.file.name}: record ${r.record}-${r.seq} ${r.inUse ? "in use" : "deleted"} ${r.parentPath}; SI M ${filetimeToString(r.si?.modified ?? 0n)} A ${filetimeToString(r.si?.accessed ?? 0n)} C ${filetimeToString(r.si?.recordChanged ?? 0n)} B ${filetimeToString(r.si?.created ?? 0n)}; FN M ${filetimeToString(r.fn?.modified ?? 0n)} A ${filetimeToString(r.fn?.accessed ?? 0n)} C ${filetimeToString(r.fn?.recordChanged ?? 0n)} B ${filetimeToString(r.fn?.created ?? 0n)}`);
+  }
+  const ecsv = opt("mftecmd");
+  if (ecsv) {
+    const text = readFileSync(ecsv, "utf8");
+    const headEnd = text.indexOf("\n");
+    const head = parseCsv(text.slice(0, headEnd))[0];
+    const ix = (k) => head.indexOf(k);
+    const rows = text.slice(headEnd + 1).split("\n").filter((l) => /\.pf,\.pf,/i.test(l)).map((l) => parseCsv(l)[0]).filter((r) => /\\prefetch$/i.test(r[ix("ParentPath")] ?? ""));
+    log(`MFTECmd .pf rows in a Prefetch folder: ${rows.length}`);
+    const ours = /* @__PURE__ */ new Map();
+    for (const list of m.byName.values()) for (const r of list) ours.set(`${r.record}|${r.name.toLowerCase()}`, r);
+    let same = 0;
+    const diffs = [];
+    let missing = 0;
+    for (const r of rows) {
+      const k = `${r[ix("EntryNumber")]}|${(r[ix("FileName")] ?? "").toLowerCase()}`;
+      const o = ours.get(k);
+      if (!o) {
+        missing++;
+        if (missing <= 5) diffs.push(`not found by us: ${k}`);
+        continue;
+      }
+      const t = (x) => filetimeToString(x ?? 0n);
+      const pairs = [
+        ["Created0x10", t(o.si?.created), ""],
+        ["LastModified0x10", t(o.si?.modified), ""],
+        ["LastRecordChange0x10", t(o.si?.recordChanged), ""],
+        ["LastAccess0x10", t(o.si?.accessed), ""],
+        ["Created0x30", t(o.fn?.created), "Created0x10"],
+        ["LastModified0x30", t(o.fn?.modified), "LastModified0x10"],
+        ["LastRecordChange0x30", t(o.fn?.recordChanged), "LastRecordChange0x10"],
+        ["LastAccess0x30", t(o.fn?.accessed), "LastAccess0x10"]
+      ];
+      let ok = true;
+      for (const [col, val, fallback] of pairs) {
+        let theirs = r[ix(col)] ?? "";
+        if (!theirs && fallback) theirs = r[ix(fallback)] ?? "";
+        if (theirs !== val) {
+          ok = false;
+          diffs.push(`${k} ${col}: ours "${val}" MFTECmd "${theirs}"`);
+        }
+      }
+      if (String(o.seq) !== r[ix("SequenceNumber")] || String(o.inUse) !== (r[ix("InUse")] ?? "").toLowerCase()) {
+        ok = false;
+        diffs.push(`${k} seq/inuse: ours ${o.seq}/${o.inUse} MFTECmd ${r[ix("SequenceNumber")]}/${r[ix("InUse")]}`);
+      }
+      if (ok) same++;
+    }
+    log(`SI/FN times vs MFTECmd: ${same} records identical, ${rows.length - same} different (${missing} of them not found by us); ours not in MFTECmd: ${ours.size - (rows.length - missing)}`);
+    diffs.slice(0, 15).forEach((x) => log(`  ${x}`));
+  }
+}
 var decompDir = opt("decomp");
 if (decompDir) {
   let same = 0;
@@ -920,6 +1418,21 @@ var changed = names.filter((n) => createHash("sha256").update(readFileSync(join(
 log("");
 log(`Folder hashes after the run: ${changed.length ? `CHANGED: ${changed.join(", ")}` : "unchanged"}`);
 writeFileSync(outPath, lines.join("\n") + "\n");
+function bigFile(path) {
+  const size = statSync(path).size;
+  const name = path.split(/[\\/]/).pop();
+  const range = (offset, length) => {
+    const fd = openSync(path, "r");
+    try {
+      const buf = Buffer.alloc(Math.max(0, Math.min(length, size - offset)));
+      readSync(fd, buf, 0, buf.length, offset);
+      return new Uint8Array(buf.buffer, buf.byteOffset, buf.length);
+    } finally {
+      closeSync(fd);
+    }
+  };
+  return { name, path, size, peek: async (n) => range(0, n), read: async () => range(0, size), readRange: async (o, n) => range(o, n) };
+}
 function firstDiff(a, b) {
   for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) return `#${i + 1} ours "${a[i] ?? ""}" PECmd "${b[i] ?? ""}"`;
   return "none";

@@ -102,3 +102,39 @@ export function mamCompress(data: Uint8Array): Uint8Array {
   const hdr = [0x4d, 0x41, 0x4d, 0x04, data.length & 255, (data.length >> 8) & 255, (data.length >> 16) & 255, (data.length >>> 24) & 255];
   return Uint8Array.from([...hdr, ...out]);
 }
+
+/** One 1 KB $MFT FILE record with $STANDARD_INFORMATION and one $FILE_NAME (synthetic). */
+export function fileRecord(o: { seq: number; inUse: boolean; dir: boolean; parent: number; name: string; si: bigint[]; fn: bigint[] }): Uint8Array {
+  const b = new Uint8Array(1024);
+  const v = new DataView(b.buffer);
+  b.set([0x46, 0x49, 0x4c, 0x45], 0);
+  v.setUint16(4, 0x30, true); // update sequence array offset
+  v.setUint16(6, 3, true); // 1 check value + 2 sectors
+  v.setUint16(0x10, o.seq, true);
+  v.setUint16(0x12, 1, true);
+  v.setUint16(0x14, 0x38, true);
+  v.setUint16(0x16, (o.inUse ? 1 : 0) | (o.dir ? 2 : 0), true);
+  let p = 0x38;
+  // $STANDARD_INFORMATION, 72-byte value
+  v.setUint32(p, 0x10, true); v.setUint32(p + 4, 0x18 + 72, true); v.setUint32(p + 16, 72, true); v.setUint16(p + 20, 0x18, true);
+  o.si.forEach((t, i) => v.setBigUint64(p + 0x18 + 8 * i, t, true));
+  p += 0x18 + 72;
+  // $FILE_NAME
+  const vlen = 0x42 + o.name.length * 2;
+  const alen = (0x18 + vlen + 7) & ~7;
+  v.setUint32(p, 0x30, true); v.setUint32(p + 4, alen, true); v.setUint32(p + 16, vlen, true); v.setUint16(p + 20, 0x18, true);
+  const fv = p + 0x18;
+  v.setUint32(fv, o.parent, true); v.setUint16(fv + 6, 1, true);
+  o.fn.forEach((t, i) => v.setBigUint64(fv + 8 + 8 * i, t, true));
+  b[fv + 0x40] = o.name.length; b[fv + 0x41] = 1;
+  for (let i = 0; i < o.name.length; i++) v.setUint16(fv + 0x42 + 2 * i, o.name.charCodeAt(i), true);
+  p += alen;
+  v.setUint32(p, 0xffffffff, true);
+  v.setUint32(0x18, p + 8, true);
+  v.setUint32(0x1c, 1024, true);
+  // fixups: check value 1 at the end of each sector, originals (0) kept in the array
+  v.setUint16(0x30, 1, true);
+  v.setUint16(510, 1, true);
+  v.setUint16(1022, 1, true);
+  return b;
+}

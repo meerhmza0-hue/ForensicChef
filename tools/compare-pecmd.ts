@@ -4,8 +4,10 @@
  * (run PECmd with --mp so times keep 7 decimals). Files are only read.
  *
  * Usage: node compare-pecmd.mjs --pf <folder> --csv <PECmd output .csv> --out <report.txt>
+ *        [--decomp <folder>]  also compare our decompressed bytes with files
+ *                             decompressed by Windows (RtlDecompressBufferEx), same names.
  */
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { context, fromBytes } from '../src/core/loader';
@@ -57,7 +59,29 @@ log(`Total runs: ${entries.reduce((s, e) => s + (e.pf?.runCount ?? 0), 0)}; stor
 const warn = entries.filter((e) => e.pf?.warnings.length);
 log(`Reader notes: ${warn.length ? warn.map((e) => `${e.file.name}: ${e.pf!.warnings.join('; ')}`).join(' | ') : 'none'}`);
 
-if (csvPath) {
+const decompDir = opt('decomp');
+if (decompDir) {
+  let same = 0;
+  const bad: string[] = [];
+  for (const e of entries) {
+    const win = join(decompDir, e.file.name);
+    let theirs: Uint8Array;
+    try { theirs = new Uint8Array(readFileSync(win)); } catch { bad.push(`${e.file.name}: no Windows-decompressed file`); continue; }
+    const ours = (await art!.reparse(e)).body;
+    if (ours.length === theirs.length && ours.every((x, i) => x === theirs[i])) same++;
+    else {
+      let i = 0;
+      while (i < Math.min(ours.length, theirs.length) && ours[i] === theirs[i]) i++;
+      bad.push(`${e.file.name}: sizes ${ours.length} / ${theirs.length}, first different byte at ${i}`);
+    }
+  }
+  log('');
+  log(`Decompression vs Windows (${decompDir}): ${same} identical, ${bad.length} different`);
+  bad.slice(0, 20).forEach((x) => log(`  ${x}`));
+}
+
+if (csvPath && !existsSync(csvPath)) log(`PECmd CSV not found: ${csvPath}`);
+else if (csvPath) {
   const rows = parseCsv(readFileSync(csvPath, 'utf8')).filter((r) => r.length > 1);
   const head = rows[0];
   const col = (r: string[], name: string) => { const i = head.indexOf(name); return i >= 0 ? r[i] ?? '' : undefined; };

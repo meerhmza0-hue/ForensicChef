@@ -7,6 +7,7 @@ import { srumPlugin } from './plugins/srum';
 import { amcachePlugin } from './plugins/amcache';
 import { ntfsPlugin } from './plugins/ntfs';
 import { diskPlugin } from './plugins/disk';
+import { prefetchPlugin } from './plugins/prefetch';
 import type { ArtifactPlugin } from './core/plugin';
 
 /**
@@ -15,7 +16,7 @@ import type { ArtifactPlugin } from './core/plugin';
  * route and home page card), add it here, and drop its entry from
  * src/ui/upcoming.ts. The core needs no changes.
  */
-const PLUGINS: ArtifactPlugin[] = [registryPlugin, srumPlugin, amcachePlugin, ntfsPlugin, diskPlugin];
+const PLUGINS: ArtifactPlugin[] = [registryPlugin, srumPlugin, amcachePlugin, ntfsPlugin, diskPlugin, prefetchPlugin];
 
 initTheme();
 new Shell(document.getElementById('app')!, PLUGINS, UPCOMING);

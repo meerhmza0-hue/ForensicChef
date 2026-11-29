@@ -6,10 +6,8 @@
  * Usage: node compare-pecmd.mjs --pf <folder> --csv <PECmd output .csv> --out <report.txt>
  *        [--decomp <folder>]  also compare our decompressed bytes with files
  *                             decompressed by Windows (RtlDecompressBufferEx), same names.
- *        [--mft <$MFT>] [--mftecmd <MFTECmd $MFT csv>]  load the $MFT with the .pf
- *                             files and compare each .pf's SI / FN times with MFTECmd.
  */
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { context, fromBytes } from '../src/core/loader';
@@ -50,8 +48,6 @@ const log = (s = '') => { lines.push(s); console.log(s); };
 const names = readdirSync(dir).filter((n) => statSync(join(dir, n)).isFile()).sort();
 const hashBefore = new Map(names.map((n) => [n, createHash('sha256').update(readFileSync(join(dir, n))).digest('hex')]));
 const files = names.map((n) => fromBytes(n, new Uint8Array(readFileSync(join(dir, n))), n));
-const mftPath = opt('mft');
-if (mftPath) files.push(bigFile(mftPath));
 const claims = await prefetchPlugin.claim(files);
 const art = claims.length ? (await prefetchPlugin.open(claims[0], context)) as PrefetchArtifact : undefined;
 const entries = art?.entries ?? [];
@@ -62,55 +58,6 @@ log(`Hash in name differs from hash inside: ${entries.filter((e) => e.hashMatch 
 log(`Total runs: ${entries.reduce((s, e) => s + (e.pf?.runCount ?? 0), 0)}; stored run times: ${runTimeline(entries).length}`);
 const warn = entries.filter((e) => e.pf?.warnings.length);
 log(`Reader notes: ${warn.length ? warn.map((e) => `${e.file.name}: ${e.pf!.warnings.join('; ')}`).join(' | ') : 'none'}`);
-
-if (art?.mft) {
-  const m = art.mft;
-  const inPf = [...m.byName.values()].reduce((s, v) => s + v.length, 0);
-  log('');
-  log(`$MFT: ${mftPath}, ${m.records} records, SHA-256 ${m.sha256}`);
-  log(`.pf records in a Prefetch folder: ${inPf}; loaded .pf files found: ${entries.filter((e) => e.mft.length).length} of ${entries.length}; newest SI modified in $MFT: ${filetimeToString(m.newestModified)}`);
-  const ce = entries.find((e) => /^CMD\.EXE-0BD30981\.pf$/i.test(e.file.name));
-  if (ce?.mft[0]) {
-    const r = ce.mft[0];
-    log(`Example ${ce.file.name}: record ${r.record}-${r.seq} ${r.inUse ? 'in use' : 'deleted'} ${r.parentPath}; SI M ${filetimeToString(r.si?.modified ?? 0n)} A ${filetimeToString(r.si?.accessed ?? 0n)} C ${filetimeToString(r.si?.recordChanged ?? 0n)} B ${filetimeToString(r.si?.created ?? 0n)}; FN M ${filetimeToString(r.fn?.modified ?? 0n)} A ${filetimeToString(r.fn?.accessed ?? 0n)} C ${filetimeToString(r.fn?.recordChanged ?? 0n)} B ${filetimeToString(r.fn?.created ?? 0n)}`);
-  }
-  const ecsv = opt('mftecmd');
-  if (ecsv) {
-    // Stream the MFTECmd CSV and keep only .pf rows under \Windows\Prefetch.
-    const text = readFileSync(ecsv, 'utf8');
-    const headEnd = text.indexOf('\n');
-    const head = parseCsv(text.slice(0, headEnd))[0];
-    const ix = (k: string) => head.indexOf(k);
-    const rows = text.slice(headEnd + 1).split('\n').filter((l) => /\.pf,\.pf,/i.test(l)).map((l) => parseCsv(l)[0]).filter((r) => /\\prefetch$/i.test(r[ix('ParentPath')] ?? ''));
-    log(`MFTECmd .pf rows in a Prefetch folder: ${rows.length}`);
-    const ours = new Map<string, import('../src/plugins/prefetch/mftlookup').PfMftRecord>();
-    for (const list of m.byName.values()) for (const r of list) ours.set(`${r.record}|${r.name.toLowerCase()}`, r);
-    let same = 0;
-    const diffs: string[] = [];
-    let missing = 0;
-    for (const r of rows) {
-      const k = `${r[ix('EntryNumber')]}|${(r[ix('FileName')] ?? '').toLowerCase()}`;
-      const o = ours.get(k);
-      if (!o) { missing++; if (missing <= 5) diffs.push(`not found by us: ${k}`); continue; }
-      const t = (x?: bigint) => filetimeToString(x ?? 0n);
-      const pairs: [string, string, string][] = [
-        ['Created0x10', t(o.si?.created), ''], ['LastModified0x10', t(o.si?.modified), ''], ['LastRecordChange0x10', t(o.si?.recordChanged), ''], ['LastAccess0x10', t(o.si?.accessed), ''],
-        ['Created0x30', t(o.fn?.created), 'Created0x10'], ['LastModified0x30', t(o.fn?.modified), 'LastModified0x10'], ['LastRecordChange0x30', t(o.fn?.recordChanged), 'LastRecordChange0x10'], ['LastAccess0x30', t(o.fn?.accessed), 'LastAccess0x10'],
-      ];
-      let ok = true;
-      for (const [col, val, fallback] of pairs) {
-        let theirs = r[ix(col)] ?? '';
-        // MFTECmd leaves a 0x30 time blank when it equals the 0x10 time.
-        if (!theirs && fallback) theirs = r[ix(fallback)] ?? '';
-        if (theirs !== val) { ok = false; diffs.push(`${k} ${col}: ours "${val}" MFTECmd "${theirs}"`); }
-      }
-      if (String(o.seq) !== r[ix('SequenceNumber')] || String(o.inUse) !== (r[ix('InUse')] ?? '').toLowerCase()) { ok = false; diffs.push(`${k} seq/inuse: ours ${o.seq}/${o.inUse} MFTECmd ${r[ix('SequenceNumber')]}/${r[ix('InUse')]}`); }
-      if (ok) same++;
-    }
-    log(`SI/FN times vs MFTECmd: ${same} records identical, ${rows.length - same} different (${missing} of them not found by us); ours not in MFTECmd: ${ours.size - (rows.length - missing)}`);
-    diffs.slice(0, 15).forEach((x) => log(`  ${x}`));
-  }
-}
 
 const decompDir = opt('decomp');
 if (decompDir) {
@@ -218,21 +165,6 @@ const changed = names.filter((n) => createHash('sha256').update(readFileSync(joi
 log('');
 log(`Folder hashes after the run: ${changed.length ? `CHANGED: ${changed.join(', ')}` : 'unchanged'}`);
 writeFileSync(outPath, lines.join('\n') + '\n');
-
-/** A large file read in ranges (the $MFT), never loaded whole. */
-function bigFile(path: string): import('../src/core/plugin').EvidenceFile {
-  const size = statSync(path).size;
-  const name = path.split(/[\\/]/).pop()!;
-  const range = (offset: number, length: number) => {
-    const fd = openSync(path, 'r');
-    try {
-      const buf = Buffer.alloc(Math.max(0, Math.min(length, size - offset)));
-      readSync(fd, buf, 0, buf.length, offset);
-      return new Uint8Array(buf.buffer, buf.byteOffset, buf.length);
-    } finally { closeSync(fd); }
-  };
-  return { name, path, size, peek: async (n) => range(0, n), read: async () => range(0, size), readRange: async (o, n) => range(o, n) };
-}
 
 function firstDiff(a: string[], b: string[]): string {
   for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) return `#${i + 1} ours "${a[i] ?? ''}" PECmd "${b[i] ?? ''}"`;

@@ -10,7 +10,6 @@ import { hexDump } from './hexdump';
 import { prefetchFiles, type PfEntry, type PrefetchArtifact } from '../plugins/prefetch';
 import { ranOnce, runFromUserFolders, runTimeline, sameName, toolHits } from '../plugins/prefetch/dashboard';
 import type { PfParsed } from '../plugins/prefetch/scca';
-import type { Macb } from '../plugins/prefetch/mftlookup';
 
 /**
  * Prefetch tool page (john's pick, 2026-11-29): layout A's Dashboard tab,
@@ -123,13 +122,12 @@ export class PrefetchApp {
     await new Promise((r) => setTimeout(r, 30));
     try {
       // Files that are not Prefetch files (Layout.ini, .db, ReadyBoot …) are left out without a note (john, 2026-11-29).
-      const { pf, mft } = await prefetchFiles(files);
+      const { pf } = await prefetchFiles(files);
       if (!pf.length) {
-        this.toast(mft.length ? 'Open the .pf files together with the $MFT: the $MFT only adds their file system times.' : 'No Prefetch (.pf) files found in what was opened.');
+        this.toast('No Prefetch (.pf) files found in what was opened.');
         return;
       }
-      const res = await loadEvidence([this.plugin], [...pf, ...mft.slice(0, 1)], (m, f) => showProgress(this.busy, m, f));
-      if (mft.length > 1) this.toast(`${mft.length} $MFT files were opened; only ${mft[0].name} is used.`);
+      const res = await loadEvidence([this.plugin], pf, (m, f) => showProgress(this.busy, m, f));
       if (this.life.signal.aborted) return;
       if (res.errors.length) this.toast(`Could not open: ${res.errors.map((e) => e.message).join('; ')}`);
       const art = res.opened[0] as PrefetchArtifact | undefined;
@@ -204,10 +202,6 @@ export class PrefetchApp {
       card('Total runs', h('div', { class: 'big' }, fmtInt(totalRuns)), h('div', { class: 'sub' }, `Sum of the run counters. ${fmtInt(timeline.length)} run times stored.`)),
       card('Format version', h('div', { class: 'big' }, versions.join(', ') || '–'), h('div', { class: 'sub' }, versionNames(versions))),
       card('Volumes', h('div', { class: 'big' }, link(fmtInt(vols.size), () => this.go({ kind: 'volumes' }))), h('div', { class: 'sub' }, `${fmtInt(once.length)} executables ran only once`)),
-      card('File system times', art.mft
-        ? h('div', { class: 'big' }, `${fmtInt(art.entries.filter((e) => e.mft.length).length)} of ${fmtInt(art.entries.length)}`)
-        : h('div', { class: 'big mid muted' }, 'No $MFT loaded'),
-      h('div', { class: 'sub' }, art.mft ? `.pf files found in ${art.mft.file.name} with their MACB times` : 'Open the $MFT with the .pf files to add their MACB times')),
     );
 
     const runTable = (rows: { e: PfEntry; time: string; note?: string }[]) => h('table', { class: 'mini fixed' },
@@ -330,13 +324,11 @@ export class PrefetchApp {
       { key: 'runs', label: 'Run count' },
       ...RUN_LABELS.map((l, i) => ({ key: `r${i}`, label: l, mono: true })),
       { key: 'path', label: 'Path (from files loaded)', mono: true },
-      ...MACB_COLS,
       { key: 'vol', label: 'Volume serial', mono: true },
       { key: 'nfiles', label: 'Files loaded' },
       { key: 'ndirs', label: 'Directories' },
       { key: 'size', label: 'Size' },
       { key: 'mam', label: 'Compressed' },
-      { key: 'copyMod', label: 'Loaded copy last modified (UTC)', mono: true },
       { key: 'sha', label: 'SHA-256 of file', mono: true },
     ];
     const rows: GRow[] = this.art!.entries.filter((e) => e.pf).map((e) => {
@@ -346,15 +338,11 @@ export class PrefetchApp {
         path: e.exePath, vol: p.volumes.map((x) => hex8(x.serial)).join(', '),
         nfiles: String(p.metrics.length || p.filenames.length), ndirs: String(p.volumes.reduce((s, x) => s + x.dirs.length, 0)),
         size: String(p.sizeField), mam: p.compression ? `${p.compression.signature}, ${p.compression.compressedSize} bytes` : 'no', sha: e.sha256,
-        copyMod: copyModified(e), ...macbCells(e),
       };
       p.runTimes.forEach((t, i) => { cells[`r${i}`] = filetimeToString(t); });
       return { key: String(e.id), cells, open: () => this.go({ kind: 'pf', id: e.id, sub: 'overview' }), tone: e.hashMatch === false ? 'warn' as const : undefined };
     });
-    const notes = ['Click a row to open that file.', 'Path is the files-loaded entry that ends with the executable name (Windows does not store the path as its own field).'];
-    notes.push(this.art!.mft ? 'SI / FN times come from the loaded $MFT ($STANDARD_INFORMATION and $FILE_NAME of each .pf file).' : 'Load the $MFT from the same computer together with the .pf files to add each file\'s SI / FN (MACB) times.');
-    notes.push('"Loaded copy last modified" is the time the browser reports for the opened file. Copying can change it; it is not read from the evidence.');
-    return { id: 'all', title: 'All .pf files', subtitle: `${fmtInt(rows.length)} files · one row per file`, notes, columns: cols, rows };
+    return { id: 'all', title: 'All .pf files', subtitle: `${fmtInt(rows.length)} files · one row per file`, notes: ['Click a row to open that file.', 'Path is the files-loaded entry that ends with the executable name (Windows does not store the path as its own field).'], columns: cols, rows };
   }
 
   private timelineTable(): GTable {
@@ -469,47 +457,16 @@ export class PrefetchApp {
       ] : [['Compression', 'none'] as [string, string]]),
       ['Sections', `metrics ${fmtInt(p.metricsCount)} at 0x${p.metricsOffset.toString(16)}, trace chains ${fmtInt(p.traceCount)} at 0x${p.traceOffset.toString(16)}, strings ${fmtInt(p.stringsSize)} bytes at 0x${p.stringsOffset.toString(16)}, volumes ${p.volumesCount} at 0x${p.volumesOffset.toString(16)}`],
     ]);
-    const fsBox = this.fsTimesBox(e);
     const warn = p.warnings.length ? h('div', { class: 'dbox' }, h('h3', {}, 'Reader notes'), h('ul', { class: 'notes' }, p.warnings.map((w) => h('li', { class: 'warn' }, w)))) : null;
     return h('div', { class: 'dash' },
-      tzBanner(new Set(p.runTimes.some((t) => t) || p.volumes.some((v) => v.created) || e.mft.length ? ['utc'] : [])) ?? h('span'),
+      tzBanner(new Set(p.runTimes.some((t) => t) || p.volumes.some((v) => v.created) ? ['utc'] : [])) ?? h('span'),
       h('div', { class: 'dgrid g2' },
         h('div', { class: 'dbox' }, h('h3', {}, 'Header'), header),
         h('div', { class: 'dbox' }, h('h3', {}, `Run times (${p.runTimes.filter((t) => t).length} of ${p.runTimes.length} slots used)`), runs,
           h('div', { class: 'sub' }, p.runCount > p.runTimes.length ? `Run count is ${fmtInt(p.runCount)}; only the last ${p.runTimes.length} run times are kept.` : '')),
         ...vols,
-        fsBox,
         h('div', { class: 'dbox' }, h('h3', {}, 'File'), fileBox),
         warn));
-  }
-
-  /** File system (MACB) times of the .pf file from the loaded $MFT. */
-  private fsTimesBox(e: PfEntry): HTMLElement {
-    const mft = this.art!.mft;
-    const box = h('div', { class: 'dbox' }, h('h3', {}, 'File system times (MACB)'));
-    const copy = copyModified(e);
-    const copyLine = h('div', { class: 'sub' }, 'Loaded copy last modified, as the browser reports it: ', h('span', { class: 'mono' }, copy || '–'), copy ? tzChip('utc') : null, '. Copying can change this time; it is not from the evidence.');
-    if (!mft) {
-      box.append(h('p', { class: 'muted' }, 'A .pf file does not store its own created / modified / accessed times. NTFS keeps them in the $MFT. Open the $MFT from the same computer together with the .pf files to show them here.'), copyLine);
-      return box;
-    }
-    if (!e.mft.length) {
-      box.append(h('p', { class: 'muted' }, `${e.file.name} was not found in a Prefetch folder in the loaded $MFT (${mft.file.name}). The $MFT may have been exported before this file was created, or from another computer.`), copyLine);
-      return box;
-    }
-    for (const r of e.mft) {
-      const t = (x?: bigint) => filetimeToString(x ?? 0n);
-      const row = (label: string, k: keyof Macb) => h('tr', {}, h('td', { class: 'muted' }, label), h('td', { class: 'mono' }, t(r.si?.[k])), h('td', { class: 'mono' }, t(r.fn?.[k])));
-      box.append(
-        h('div', { class: 'sub' }, `$MFT record ${fmtInt(r.record)}, sequence ${r.seq}, ${r.inUse ? 'in use' : 'DELETED (record not in use)'} · ${r.parentPath}\\${r.name}${r.size !== undefined ? ` · ${fmtInt(r.size)} bytes` : ''}`),
-        h('table', { class: 'mini' },
-          h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, '$STANDARD_INFORMATION', tzChip('utc')), h('th', {}, '$FILE_NAME', tzChip('utc')))),
-          h('tbody', {}, row('Modified (M)', 'modified'), row('Accessed (A)', 'accessed'), row('MFT record changed (C)', 'recordChanged'), row('Created (B, born)', 'created'))));
-    }
-    const newest = filetimeToString(mft.newestModified);
-    if (newest && e.lastRun > newest) box.append(h('div', { class: 'sub warn' }, `This file's last run (${e.lastRun.slice(0, 19)}) is newer than anything in the loaded $MFT (newest modified time ${newest.slice(0, 19)}). The $MFT was exported earlier than the .pf file, so its times for this file are older.`));
-    box.append(copyLine);
-    return box;
   }
 
   private loadedTable(p: PfParsed, exe: string): GTable {
@@ -665,7 +622,7 @@ export class PrefetchApp {
     return h('div', { class: `welcome tone-${c.tone}` },
       h('span', { class: 'card-icon big' }, pathIcon(c.icon, 34)),
       h('h1', {}, 'Open Prefetch files'),
-      h('p', {}, 'Load .pf files from C:\\Windows\\Prefetch, or select the whole folder. Add the $MFT from the same computer to see each .pf file\'s MACB times. Other files are left out.'),
+      h('p', {}, 'Load .pf files from C:\\Windows\\Prefetch, or select the whole folder. Other files in the folder are left out.'),
       h('div', { class: 'dropzone' },
         h('div', { class: 'choices' },
           h('button', { type: 'button', class: 'btn primary big', onclick: () => this.fileInput.click() }, icon('file', 18), 'Select .pf files'),
@@ -689,38 +646,8 @@ export class PrefetchApp {
     const sel = this.tab === 'data' && v.kind === 'pf' ? art.entries[v.id] : undefined;
     if (sel) this.statusBar.append(h('span', { class: 'mono' }, `${sel.file.name} · SHA-256 ${sel.sha256.slice(0, 16)}…`));
     else this.statusBar.append(h('span', {}, `${fmtInt(art.entries.length)} files · SHA-256 per file`));
-    if (art.mft) this.statusBar.append(h('span', { class: 'mono', title: `${art.mft.file.path}: ${art.mft.sha256}` }, `${art.mft.file.name} · SHA-256 ${art.mft.sha256.slice(0, 16)}…`));
     if (failed.length) this.statusBar.append(h('span', { class: 'warn', title: failed.map((s) => s.file.path).join('\n') }, `CHECK FAILED: ${failed.length} file${failed.length === 1 ? '' : 's'} changed while being read`));
   }
-}
-
-const MACB_COLS: Column[] = [
-  { key: 'siM', label: 'SI Modified (UTC)', mono: true }, { key: 'siA', label: 'SI Accessed (UTC)', mono: true },
-  { key: 'siC', label: 'SI Record changed (UTC)', mono: true }, { key: 'siB', label: 'SI Created (UTC)', mono: true },
-  { key: 'fnM', label: 'FN Modified (UTC)', mono: true }, { key: 'fnA', label: 'FN Accessed (UTC)', mono: true },
-  { key: 'fnC', label: 'FN Record changed (UTC)', mono: true }, { key: 'fnB', label: 'FN Created (UTC)', mono: true },
-  { key: 'mftRec', label: '$MFT record' },
-];
-
-function macbCells(e: PfEntry): Record<string, string> {
-  const r = e.mft[0];
-  if (!r) return {};
-  const t = (x?: bigint) => filetimeToString(x ?? 0n);
-  return {
-    siM: t(r.si?.modified), siA: t(r.si?.accessed), siC: t(r.si?.recordChanged), siB: t(r.si?.created),
-    fnM: t(r.fn?.modified), fnA: t(r.fn?.accessed), fnC: t(r.fn?.recordChanged), fnB: t(r.fn?.created),
-    mftRec: `${r.record}-${r.seq}${r.inUse ? '' : ' (deleted)'}`,
-  };
-}
-
-/** The opened copy's last modified time from the browser (milliseconds), as UTC text. */
-function copyModified(e: PfEntry): string {
-  const ms = e.file.lastModified;
-  if (!ms) return '';
-  const d = new Date(ms);
-  if (Number.isNaN(d.getTime())) return '';
-  const iso = d.toISOString();
-  return `${iso.slice(0, 10)} ${iso.slice(11, 23)}`;
 }
 
 function versionNames(vs: number[]): string {

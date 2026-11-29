@@ -12,8 +12,8 @@ export function networkBlocked(): boolean {
   return /connect-src 'none'/.test(csp);
 }
 
-export function offlineBadge(): HTMLElement {
-  const ok = networkBlocked();
-  return h('span', { class: `badge ${ok ? 'ok' : 'warn'}`, title: ok ? 'The page policy blocks every network request' : 'Network policy missing' },
-    icon('lock', 14), ok ? 'Offline · nothing leaves this computer' : 'Network policy missing');
+/** Shown only when the page's network block is missing; nothing is shown when it works. */
+export function offlineBadge(): HTMLElement | null {
+  if (networkBlocked()) return null;
+  return h('span', { class: 'badge warn', title: 'The page policy that blocks network requests is missing' }, icon('lock', 14), 'Network policy missing');
 }

@@ -7,7 +7,6 @@ export function fromFile(file: File, relPath?: string): EvidenceFile {
     name: file.name,
     path: relPath || (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
     size: file.size,
-    lastModified: file.lastModified,
     async peek(n: number) {
       return new Uint8Array(await file.slice(0, n).arrayBuffer());
     },

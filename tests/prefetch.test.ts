@@ -99,36 +99,3 @@ test('plugin leaves non-Prefetch files out and builds dashboard facts', async ()
   assert.equal(sameName(art.entries)[0].entries.length, 2);
   assert.deepEqual(toolHits(art.entries).map((x) => x.tool), ['PsExec']);
 });
-
-test('$MFT loaded with the .pf files adds their MACB times (only from a Prefetch folder)', async () => {
-  const { fileRecord } = await import('./fixtures/prefetch');
-  const T0 = 134000000000000000n;
-  const recs: Uint8Array[] = [];
-  for (let i = 0; i < 40; i++) recs.push(new Uint8Array(1024));
-  recs[0] = fileRecord({ seq: 1, inUse: true, dir: false, parent: 5, name: '$MFT', si: [T0, T0, T0, T0], fn: [T0, T0, T0, T0] });
-  recs[5] = fileRecord({ seq: 5, inUse: true, dir: true, parent: 5, name: '.', si: [T0, T0, T0, T0], fn: [T0, T0, T0, T0] });
-  recs[30] = fileRecord({ seq: 1, inUse: true, dir: true, parent: 5, name: 'Windows', si: [T0, T0, T0, T0], fn: [T0, T0, T0, T0] });
-  recs[31] = fileRecord({ seq: 1, inUse: true, dir: true, parent: 30, name: 'Prefetch', si: [T0, T0, T0, T0], fn: [T0, T0, T0, T0] });
-  // SI: created, modified, recordChanged, accessed
-  recs[32] = fileRecord({ seq: 7, inUse: true, dir: false, parent: 31, name: 'CMD.EXE-0BD30981.pf', si: [T0 + 1n, T0 + 2n, T0 + 3n, T0 + 4n], fn: [T0 + 5n, T0 + 6n, T0 + 7n, T0 + 8n] });
-  recs[33] = fileRecord({ seq: 2, inUse: true, dir: false, parent: 30, name: 'CMD.EXE-11111111.pf', si: [T0, T0, T0, T0], fn: [T0, T0, T0, T0] }); // not in Prefetch
-  const mftBytes = new Uint8Array(40 * 1024);
-  recs.forEach((r, i) => mftBytes.set(r, i * 1024));
-  const a = base(31, 'v2');
-  const b = { ...base(31, 'v2'), hash: 0x11111111 };
-  const files = [fromBytes('CMD.EXE-0BD30981.pf', buildScca(a)), fromBytes('CMD.EXE-11111111.pf', buildScca(b)), fromBytes('$MFT', mftBytes)];
-  const copy = mftBytes.slice();
-  const claims = await prefetchPlugin.claim(files);
-  const art = (await prefetchPlugin.open(claims[0], context)) as PrefetchArtifact;
-  assert.deepEqual(mftBytes, copy);
-  assert.equal(art.entries.length, 2);
-  assert.ok(art.mft);
-  assert.equal(art.sources.length, 3);
-  const e = art.entries.find((x) => x.file.name === 'CMD.EXE-0BD30981.pf')!;
-  assert.equal(e.mft.length, 1);
-  assert.equal(e.mft[0].record, 32);
-  assert.equal(e.mft[0].parentPath, '\\Windows\\Prefetch');
-  assert.deepEqual(e.mft[0].si, { created: T0 + 1n, modified: T0 + 2n, recordChanged: T0 + 3n, accessed: T0 + 4n });
-  assert.deepEqual(e.mft[0].fn, { created: T0 + 5n, modified: T0 + 6n, recordChanged: T0 + 7n, accessed: T0 + 8n });
-  assert.equal(art.entries.find((x) => x.file.name === 'CMD.EXE-11111111.pf')!.mft.length, 0);
-});

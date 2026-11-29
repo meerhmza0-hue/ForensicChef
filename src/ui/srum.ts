@@ -9,6 +9,7 @@ import { oleToString, type AppSummary, type SrumRow, type SrumTable } from '../p
 import { KNOWN_TABLES } from '../plugins/srum/tables';
 import { cpuPerDay, firstSeenRecently, GUID, networksUsed, remoteAndVpn, tableByGuid } from '../plugins/srum/dashboard';
 import { filetimeToString } from '../core/time';
+import { compileFilters, filterBar, noFilters, type Filters } from './filters';
 
 /**
  * SRUM tool page with two tabs (john's design, 2026-11-28):
@@ -39,7 +40,7 @@ export class SrumApp {
   private cat?: Cat;
   private moreOpen = false;
   // Data filters
-  private filter = '';
+  private filters: Filters = noFilters();
   private appFilter = '';
   private userFilter = '';
   private from = '';
@@ -171,7 +172,7 @@ export class SrumApp {
   }
 
   private resetFilters() {
-    this.filter = '';
+    this.filters = noFilters();
     this.appFilter = '';
     this.userFilter = '';
     this.from = '';
@@ -451,9 +452,7 @@ export class SrumApp {
     if (banner) out.push(banner);
 
     // Filters
-    const q = h('input', { type: 'search', class: 'filter', placeholder: 'Search rows', 'aria-label': 'Search rows', value: this.filter });
-    q.addEventListener('input', () => { this.filter = q.value; this.page = 0; this.renderRows(t, cols); });
-    const tools = h('div', { class: 'tools wrap-tools' }, q);
+    const extra: HTMLElement[] = [];
     if (t.linksApps) {
       const appSel = h('select', { class: 'sel', 'aria-label': 'Filter by app' }, h('option', { value: '' }, `App: any (${fmtInt(t.byApp.size)})`));
       const appIds = [...t.byApp.keys()].sort((a, b) => (m.ids.get(a)?.short || m.appLabel(a)).localeCompare(m.ids.get(b)?.short || m.appLabel(b)));
@@ -471,7 +470,7 @@ export class SrumApp {
         userSel.append(o);
       }
       userSel.addEventListener('change', () => { this.userFilter = userSel.value; this.page = 0; this.renderRows(t, cols); });
-      tools.append(appSel, userSel);
+      extra.push(appSel, userSel);
     }
     if (t.ese.column('TimeStamp')) {
       const mk = (label: string, val: string, set: (v: string) => void) => {
@@ -479,10 +478,15 @@ export class SrumApp {
         i.addEventListener('change', () => { set(i.value); this.page = 0; this.renderRows(t, cols); });
         return h('label', { class: 'muted small' }, label, ' ', i);
       };
-      tools.append(mk('From', this.from, (v) => { this.from = v; }), mk('To', this.to, (v) => { this.to = v; }), h('span', { class: 'muted small' }, '(UTC days)'));
+      extra.push(mk('From', this.from, (v) => { this.from = v; }), mk('To', this.to, (v) => { this.to = v; }), h('span', { class: 'muted small' }, '(UTC days)'));
     }
-    tools.append(h('span', { class: 'count' }), h('span', { class: 'pager' }));
-    out.push(tools, h('div', { class: 'table-wrap full' }));
+    extra.push(h('span', { class: 'count' }), h('span', { class: 'pager' }));
+    out.push(filterBar({
+      columns: cols.map((x) => ({ key: x.key, label: splitTz(x.label).text })),
+      filters: this.filters,
+      onApply: (f) => { this.filters = f; this.page = 0; this.render(); },
+      extra,
+    }), h('div', { class: 'table-wrap full' }));
     queueMicrotask(() => this.renderRows(t, cols));
     return out;
   }
@@ -496,8 +500,8 @@ export class SrumApp {
         return !!d && (!this.from || d >= this.from) && (!this.to || d <= this.to);
       });
     }
-    const f = this.filter.trim().toLowerCase();
-    if (f) rows = rows.filter((r) => Object.values(t.cells(r)).some((v) => v.toLowerCase().includes(f)));
+    const test = compileFilters(this.filters);
+    if (test) rows = rows.filter((r) => { const c = t.cells(r); return test((k) => c[k] ?? '', () => Object.values(c).join('\u0001')); });
     if (this.sort) {
       const { key, dir } = this.sort;
       rows = rows.slice().sort((a, b) => dir * cmp(t.cells(a)[key] ?? '', t.cells(b)[key] ?? ''));
@@ -582,19 +586,22 @@ export class SrumApp {
     if (t.notes?.length) out.push(h('ul', { class: 'notes' }, t.notes.map((n) => h('li', {}, n))));
     const banner = tzBanner(tablesZones(t));
     if (banner) out.push(banner);
-    const q = h('input', { type: 'search', class: 'filter', placeholder: 'Search rows', 'aria-label': 'Search rows', value: this.filter });
     const tt = t;
     const redraw = () => {
-      const f = this.filter.trim().toLowerCase();
-      let rows = f ? tt.rows.filter((r) => Object.values(r.cells).some((v) => v.toLowerCase().includes(f))) : tt.rows;
+      const test = compileFilters(this.filters);
+      let rows = test ? tt.rows.filter((r) => test((k) => r.cells[k] ?? '', () => Object.values(r.cells).join('\u0001'))) : tt.rows;
       if (this.sort) {
         const { key, dir } = this.sort;
         rows = rows.slice().sort((a, b) => dir * cmp(a.cells[key] ?? '', b.cells[key] ?? ''));
       }
       this.paint(tt, rows.length, tt.rows.length, (a, b) => rows.slice(a, b), redraw);
     };
-    q.addEventListener('input', () => { this.filter = q.value; this.page = 0; redraw(); });
-    out.push(h('div', { class: 'tools wrap-tools' }, q, h('span', { class: 'count' }), h('span', { class: 'pager' })), h('div', { class: 'table-wrap full' }));
+    out.push(filterBar({
+      columns: tt.columns.map((x) => ({ key: x.key, label: splitTz(x.label).text })),
+      filters: this.filters,
+      onApply: (f) => { this.filters = f; this.page = 0; this.render(); },
+      extra: [h('span', { class: 'count' }), h('span', { class: 'pager' })],
+    }), h('div', { class: 'table-wrap full' }));
     queueMicrotask(redraw);
     return out;
   }

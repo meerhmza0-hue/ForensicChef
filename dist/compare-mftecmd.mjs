@@ -980,6 +980,7 @@ var MftTable = class _MftTable {
     }
     return "";
   }
+  searchHint = "Search names, paths, entry numbers. Enter";
   searchText(i) {
     return `${this.cell(i, "name")}${this.cell(i, "parentPath")}${this.cell(i, "entry")}`;
   }

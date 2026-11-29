@@ -270,8 +270,11 @@ class RegistryArtifact implements OpenedArtifact {
     }));
   }
 
-  search(query: string, limit: number): SearchHit[] {
+  search(query: string, limit: number, scope: 'all' | 'keys' | 'names' | 'data' = 'all'): SearchHit[] {
     const q = query.toLowerCase();
+    const keys = scope === 'all' || scope === 'keys';
+    const names = scope === 'all' || scope === 'names';
+    const data = scope === 'all' || scope === 'data';
     const hits: SearchHit[] = [];
     const stack: RegKey[] = [this.hive.root()];
     const seen = new Set<number>();
@@ -280,14 +283,14 @@ class RegistryArtifact implements OpenedArtifact {
       if (seen.has(k.offset)) continue;
       seen.add(k.offset);
       const nodeId = this.keyNodeId(k);
-      if (k.name.toLowerCase().includes(q)) hits.push({ goto: { artifactId: this.id, nodeId }, where: k.path || '(root)', match: 'Key name' });
-      for (const v of k.values()) {
+      if (keys && k.name.toLowerCase().includes(q)) hits.push({ goto: { artifactId: this.id, nodeId }, where: k.path || '(root)', match: 'Key name' });
+      for (const v of names || data ? k.values() : []) {
         if (hits.length >= limit) break;
-        if (v.name.toLowerCase().includes(q)) {
+        if (names && v.name.toLowerCase().includes(q)) {
           hits.push({ goto: { artifactId: this.id, nodeId, rowKey: v.name }, where: `${k.path}\\${v.name || '(default)'}`, match: 'Value name' });
           continue;
         }
-        if (v.size > 0 && v.size < 65536 && (v.type === 1 || v.type === 2 || v.type === 7)) {
+        if (data && v.size > 0 && v.size < 65536 && (v.type === 1 || v.type === 2 || v.type === 7)) {
           const d = decodeValue(v.type, v.data()).full;
           if (d.toLowerCase().includes(q)) {
             hits.push({ goto: { artifactId: this.id, nodeId, rowKey: v.name }, where: `${k.path}\\${v.name || '(default)'}`, match: d.length > 120 ? d.slice(0, 120) + '…' : d });

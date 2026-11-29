@@ -112,6 +112,7 @@ button, input, select { font: inherit; color: inherit; }
 .find { display: flex; align-items: center; gap: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; }
 .find label { color: var(--muted); display: flex; }
 .find input { background: transparent; border: 0; outline: 0; padding: 6px 0; width: 220px; }
+.find .find-scope { background: transparent; border: 0; border-right: 1px solid var(--line); color: var(--muted); padding: 4px 6px 4px 0; }
 .find:focus-within { border-color: var(--accent); }
 .btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; min-height: 32px; border-radius: 6px; border: 1px solid var(--line); background: var(--btn); cursor: pointer; }
 .btn:hover { background: var(--btn-hover); }
@@ -396,3 +397,20 @@ tr.clickable { cursor: pointer; }
 .counts.rows > span { padding: 5px 0; border-bottom: 1px solid var(--line-soft); }
 .counts.rows > span:nth-child(odd) { text-align: left; }
 .dash .mini td.third { width: 34%; }
+
+/* Search bar with column filters (src/ui/filters.ts) */
+.fbar .btn.small { margin-top: 0; }
+.fbar .btn.primary.small { padding: 4px 12px; }
+.fbar .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+.fbar .btn.ghost:hover { color: var(--text); background: var(--btn-hover); }
+.frows { display: flex; flex-direction: column; gap: 6px; padding: 0 16px; }
+.frows:empty { display: none; }
+.frows { padding-bottom: 6px; }
+.frow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.frow .fjoin { width: 44px; }
+.frow .sel { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; color: inherit; min-height: 28px; }
+.frow .fcol { width: 220px; max-width: 100%; }
+.frow .fval { width: 260px; max-width: 100%; }
+@media (max-width: 640px) { .frow .fjoin { width: auto; } .frow .fcol, .frow .fval { width: 100%; } }
+.fbar input[type=search].filter { width: 320px; max-width: 100%; }
+.find input:focus-visible, .find select:focus-visible { outline: none; }

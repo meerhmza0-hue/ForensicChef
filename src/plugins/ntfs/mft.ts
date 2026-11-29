@@ -384,6 +384,8 @@ export class MftTable implements LazyTable {
     return '';
   }
 
+  readonly searchHint = 'Search names, paths, entry numbers. Enter';
+
   searchText(i: number): string {
     return `${this.cell(i, 'name')}\u0001${this.cell(i, 'parentPath')}\u0001${this.cell(i, 'entry')}`;
   }

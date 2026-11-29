@@ -255,6 +255,8 @@ export class UsnTable implements LazyTable {
     return '';
   }
 
+  readonly searchHint = 'Search names, paths, reasons. Enter';
+
   searchText(i: number): string {
     return `${this.names[i]}\u0001${this.cell(i, 'parentPath')}\u0001${this.cell(i, 'reasons')}`;
   }

@@ -149,7 +149,8 @@ export interface OpenedArtifact {
   /** Resolve a node path (ancestors first) so the UI can expand to it. */
   pathTo(nodeId: string): string[];
   bookmarks(): Bookmark[];
-  search(query: string, limit: number): SearchHit[];
+  /** `scope` limits the search to key names, value names or string value data. */
+  search(query: string, limit: number, scope?: 'all' | 'keys' | 'names' | 'data'): SearchHit[];
   status(): StatusItem[];
   /** Facts about the artifact for its overview page. */
   info?(): [string, string][];

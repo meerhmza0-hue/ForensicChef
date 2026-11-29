@@ -14,6 +14,8 @@ export interface LazyTable {
   cell(i: number, key: string): string;
   /** Text searched by the filter box (the most useful columns, not all). */
   searchText(i: number): string;
+  /** Placeholder for the search box, naming what the free text covers. */
+  searchHint?: string;
   /** Times in the row as stored ("YYYY-MM-DD …"), for the date filter. */
   times?(i: number): string[];
   /** Columns that can be sorted, with a fast key. */

@@ -527,6 +527,8 @@ export class LogTable implements LazyTable {
     return '';
   }
 
+  readonly searchHint = 'Search names, operations, LSNs, paths. Enter';
+
   searchText(i: number): string {
     const d = this.dec(i);
     return `${d?.name ?? ''}\u0001${this.cell(i, 'redoOp')}\u0001${this.cell(i, 'undoOp')}\u0001${this.cell(i, 'lsn')}\u0001${this.cell(i, 'mftRecord')}\u0001${this.cell(i, 'path')}`;

@@ -4,6 +4,7 @@ import { clear, h, icon, pathIcon, showProgress } from './dom';
 import { brandLink, networkBlocked } from './chrome';
 import { themeToggle } from './theme';
 import { splitTz, tablesZones, tzBanner, tzChip, tzLabel } from './tz';
+import { compileFilters, filterBar, filtersKey, noFilters, type Filters } from './filters';
 import { KIND_LABEL, ntfsKind, type NtfsArtifact } from '../plugins/ntfs';
 import type { SourceRecord, StatusItem } from '../core/plugin';
 import type { LazyTable } from '../plugins/ntfs/table';
@@ -32,7 +33,7 @@ export class NtfsApp {
   protected art?: TabArtifact;
   protected tab: Tab = 'dashboard';
   protected tableId = '';
-  protected filter = '';
+  protected filters: Filters = noFilters();
   protected from = '';
   protected to = '';
   protected sort: { key: string; dir: 1 | -1 } | null = null;
@@ -146,7 +147,7 @@ export class NtfsApp {
   }
 
   protected resetFilters() {
-    this.filter = '';
+    this.filters = noFilters();
     this.from = '';
     this.to = '';
     this.sort = null;
@@ -158,7 +159,7 @@ export class NtfsApp {
     this.tab = 'data';
     this.tableId = id;
     this.resetFilters();
-    this.filter = filter;
+    this.filters = { text: filter, cols: [] };
     this.render();
     window.scrollTo(0, 0);
   }
@@ -332,37 +333,38 @@ export class NtfsApp {
     const probe: ResultTable = { title: '', columns: t.columns, rows: Array.from({ length: Math.min(300, t.count) }, (_, i) => ({ key: String(i), cells: Object.fromEntries(t.columns.map((c) => [c.key, t.cell(i, c.key)])) })) };
     const banner = tzBanner(tablesZones(probe));
     if (banner) out.push(banner);
-    const q = h('input', { type: 'search', class: 'filter', placeholder: 'Search names, paths, operations', 'aria-label': 'Search rows', value: this.filter });
-    let timer = 0;
-    q.addEventListener('input', () => {
-      clearTimeout(timer);
-      timer = window.setTimeout(() => { this.filter = q.value; this.page = 0; this.view = undefined; this.renderRows(t); }, t.count > 100000 ? 400 : 120);
-    });
-    const tools = h('div', { class: 'tools wrap-tools' }, q);
+    const extra: HTMLElement[] = [];
     if (t.times) {
       const mk = (label: string, val: string, set: (v: string) => void) => {
         const i = h('input', { type: 'date', class: 'date', value: val, 'aria-label': label });
         i.addEventListener('change', () => { set(i.value); this.page = 0; this.view = undefined; this.renderRows(t); });
         return h('label', { class: 'muted small' }, label, ' ', i);
       };
-      tools.append(h('span', { class: 'muted small' }, 'Any time in the row'), mk('from', this.from, (v) => { this.from = v; }), mk('to', this.to, (v) => { this.to = v; }), h('span', { class: 'muted small' }, '(UTC days)'));
+      extra.push(h('span', { class: 'muted small' }, 'Any time in the row'), mk('from', this.from, (v) => { this.from = v; }), mk('to', this.to, (v) => { this.to = v; }), h('span', { class: 'muted small' }, '(UTC days)'));
     }
-    tools.append(h('span', { class: 'count' }), h('span', { class: 'pager' }));
-    out.push(tools, h('div', { class: 'table-wrap full' }));
+    extra.push(h('span', { class: 'count' }), h('span', { class: 'pager' }));
+    const bar = filterBar({
+      columns: t.columns.map((c) => ({ key: c.key, label: splitTz(c.label).text })),
+      filters: this.filters,
+      placeholder: t.searchHint ?? 'Search all columns. Enter',
+      onApply: (f) => { this.filters = f; this.page = 0; this.view = undefined; this.render(); },
+      extra,
+    });
+    out.push(bar, h('div', { class: 'table-wrap full' }));
     queueMicrotask(() => this.renderRows(t));
     return out;
   }
 
   /** Row numbers that pass the filters, in the chosen order (null = all rows, file order). */
   protected rowsFor(t: LazyTable): Int32Array | null {
-    const key = JSON.stringify([this.filter, this.from, this.to, this.sort]);
+    const key = JSON.stringify([filtersKey(this.filters), this.from, this.to, this.sort]);
     if (this.view && this.view.id === t.id && this.view.key === key) return this.view.rows;
-    const f = this.filter.trim().toLowerCase();
+    const test = compileFilters(this.filters);
     let rows: Int32Array | null = null;
-    if (f || this.from || this.to) {
+    if (test || this.from || this.to) {
       const keep: number[] = [];
       for (let i = 0; i < t.count; i++) {
-        if (f && !t.searchText(i).toLowerCase().includes(f)) continue;
+        if (test && !test((c) => t.cell(i, c), () => t.searchText(i))) continue;
         if ((this.from || this.to) && t.times) {
           const ok = t.times(i).some((v) => { const d = v.slice(0, 10); return (!this.from || d >= this.from) && (!this.to || d <= this.to); });
           if (!ok) continue;

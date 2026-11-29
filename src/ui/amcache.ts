@@ -8,6 +8,7 @@ import { sortFiles, type AmcacheArtifact } from '../plugins/amcache';
 import type { AmCategory, AmRow, CatId } from '../plugins/amcache/model';
 import { filesInUserFolders, newestFiles, newestInstalls, nonInboxDrivers, remoteAndVpn } from '../plugins/amcache/dashboard';
 import { filetimeToString } from '../core/time';
+import { compileFilters, filterBar, noFilters, type Filters } from './filters';
 
 /**
  * Amcache tool page, two tabs (john's pick, layout A, 2026-11-28):
@@ -24,7 +25,7 @@ export class AmcacheApp {
   private art?: AmcacheArtifact;
   private tab: Tab = 'dashboard';
   private cat: DataCat = 'assoc';
-  private filter = '';
+  private filters: Filters = noFilters();
   private programFilter = '';
   private from = '';
   private to = '';
@@ -131,7 +132,7 @@ export class AmcacheApp {
   }
 
   private resetFilters() {
-    this.filter = '';
+    this.filters = noFilters();
     this.programFilter = '';
     this.from = '';
     this.to = '';
@@ -144,7 +145,7 @@ export class AmcacheApp {
     this.cat = cat;
     this.resetFilters();
     if (opts.program) this.programFilter = opts.program;
-    if (opts.filter) this.filter = opts.filter;
+    if (opts.filter) this.filters = { text: opts.filter, cols: [] };
     this.render();
     window.scrollTo(0, 0);
   }
@@ -265,12 +266,10 @@ export class AmcacheApp {
     const banner = tzBanner(tablesZones(probe));
     if (banner) out.push(banner);
 
-    const q = h('input', { type: 'search', class: 'filter', placeholder: 'Search rows', 'aria-label': 'Search rows', value: this.filter });
-    q.addEventListener('input', () => { this.filter = q.value; this.page = 0; this.renderRows(c); });
-    const tools = h('div', { class: 'tools wrap-tools' }, q);
+    const extra: (HTMLElement | null)[] = [];
     if (this.programFilter && (c.id === 'assoc' || c.id === 'unassoc')) {
       const p = m.programsById.get(this.programFilter);
-      tools.append(h('span', { class: 'chip' }, `Program: ${p?.cells.Name ?? this.programFilter} `,
+      extra.push(h('span', { class: 'chip' }, `Program: ${p?.cells.Name ?? this.programFilter} `,
         h('button', { type: 'button', class: 'linkish', 'aria-label': 'Clear program filter', onclick: () => { this.programFilter = ''; this.page = 0; this.render(); } }, '✕')));
     }
     const mk = (label: string, val: string, set: (v: string) => void) => {
@@ -278,9 +277,14 @@ export class AmcacheApp {
       i.addEventListener('change', () => { set(i.value); this.page = 0; this.renderRows(c); });
       return h('label', { class: 'muted small' }, label, ' ', i);
     };
-    tools.append(h('span', { class: 'muted small' }, 'Key last write'), mk('from', this.from, (v) => { this.from = v; }), mk('to', this.to, (v) => { this.to = v; }), h('span', { class: 'muted small' }, '(UTC days)'));
-    tools.append(h('span', { class: 'count' }), h('span', { class: 'pager' }));
-    out.push(tools, h('div', { class: 'table-wrap full' }));
+    extra.push(h('span', { class: 'muted small' }, 'Key last write'), mk('from', this.from, (v) => { this.from = v; }), mk('to', this.to, (v) => { this.to = v; }), h('span', { class: 'muted small' }, '(UTC days)'));
+    extra.push(h('span', { class: 'count' }), h('span', { class: 'pager' }));
+    out.push(filterBar({
+      columns: c.columns.map((x) => ({ key: x.key, label: splitTz(x.label).text })),
+      filters: this.filters,
+      onApply: (f) => { this.filters = f; this.page = 0; this.render(); },
+      extra,
+    }), h('div', { class: 'table-wrap full' }));
     queueMicrotask(() => this.renderRows(c));
     return out;
   }
@@ -294,8 +298,8 @@ export class AmcacheApp {
         return !!d && (!this.from || d >= this.from) && (!this.to || d <= this.to);
       });
     }
-    const f = this.filter.trim().toLowerCase();
-    if (f) rows = rows.filter((r) => Object.values(r.cells).some((v) => v.toLowerCase().includes(f)));
+    const test = compileFilters(this.filters);
+    if (test) rows = rows.filter((r) => test((k) => r.cells[k] ?? '', () => Object.values(r.cells).join('\u0001')));
     if (this.sort) {
       const { key, dir } = this.sort;
       rows = rows.slice().sort((a, b) => dir * cmp(a.cells[key] ?? '', b.cells[key] ?? ''));

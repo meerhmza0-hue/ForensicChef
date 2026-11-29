@@ -416,7 +416,7 @@ export class PrefetchApp {
     }, label, n === null ? null : h('b', {}, fmtInt(n))))));
     if (sub === 'overview') out.push(this.overview(e, p));
     else if (sub === 'hex') out.push(this.hexView(e));
-    else out.push(...this.tableView(sub === 'loaded' ? this.loadedTable(p) : sub === 'dirs' ? this.dirsTable(p) : this.refsTable(p)));
+    else out.push(...this.tableView(sub === 'loaded' ? this.loadedTable(p, e.exePath) : sub === 'dirs' ? this.dirsTable(p) : this.refsTable(p)));
     return out;
   }
 
@@ -469,22 +469,26 @@ export class PrefetchApp {
         warn));
   }
 
-  private loadedTable(p: PfParsed): GTable {
+  private loadedTable(p: PfParsed, exe: string): GTable {
     const v17 = p.version === 17;
+    // Like PECmd: mark the executable itself, and highlight names with TEMP or TMP in them.
+    const tone = (name: string): 'warn' | undefined => (/TEMP|TMP/i.test(name) ? 'warn' : undefined);
+    const isExe = (name: string) => (exe && name === exe ? 'yes' : '');
     const rows: GRow[] = p.metrics.length
       ? p.metrics.map((m) => ({
         key: String(m.index),
+        tone: tone(m.fileName),
         cells: {
-          n: String(m.index + 1), name: m.fileName, a: String(m.a), b: String(m.b), avg: m.avg === undefined ? '' : String(m.avg), flags: `0x${hex8(m.flags)}`,
+          n: String(m.index + 1), name: m.fileName, exe: isExe(m.fileName), a: String(m.a), b: String(m.b), avg: m.avg === undefined ? '' : String(m.avg), flags: `0x${hex8(m.flags)}`,
           entry: m.mftEntry ? String(m.mftEntry) : '', seq: m.mftEntry ? String(m.mftSeq) : '',
         },
       }))
-      : p.filenames.map((f, i) => ({ key: String(i), cells: { n: String(i + 1), name: f } }));
+      : p.filenames.map((f, i) => ({ key: String(i), tone: tone(f), cells: { n: String(i + 1), name: f, exe: isExe(f) } }));
     return {
       id: 'loaded', title: 'Files loaded', subtitle: `${fmtInt(rows.length)} files referenced in the first seconds of the run, in stored order`,
-      notes: ['MFT entry and sequence are the NTFS file reference stored for the file (blank when Windows stored none).'],
+      notes: ['MFT entry and sequence are the NTFS file reference stored for the file (blank when Windows stored none).', 'Names containing TEMP or TMP are highlighted (a text match only, as PECmd does).'],
       columns: [
-        { key: 'n', label: '#' }, { key: 'name', label: 'File name', mono: true },
+        { key: 'n', label: '#' }, { key: 'name', label: 'File name', mono: true }, { key: 'exe', label: 'Executable' },
         { key: 'entry', label: 'MFT entry' }, { key: 'seq', label: 'Sequence' },
         { key: 'a', label: v17 ? 'Start time' : 'Trace chain index' }, { key: 'b', label: v17 ? 'Duration' : 'Trace chain count' },
         { key: 'avg', label: 'Average duration' }, { key: 'flags', label: 'Flags', mono: true },

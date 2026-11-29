@@ -23,8 +23,6 @@ export function renderHome(plugins: ArtifactPlugin[], upcoming: ToolCard[]): HTM
     h('header', { class: 'site-head' },
       h('div', { class: 'wrap' },
         brandLink(),
-        h('nav', { 'aria-label': 'Main' }, h('a', { href: '#/', 'aria-current': 'page' }, 'All tools'),
-          plugins.map((p) => h('a', { href: `#/${p.route}` }, p.card.title))),
         h('div', { class: 'grow' }),
         offlineBadge(),
         themeToggle())),

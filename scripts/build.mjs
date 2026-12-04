@@ -93,3 +93,14 @@ await build({
   logLevel: 'error',
 });
 console.log('dist/compare-pecmd.mjs');
+
+await build({
+  entryPoints: ['tools/compare-rbcmd.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node18',
+  outfile: 'dist/compare-rbcmd.mjs',
+  logLevel: 'error',
+});
+console.log('dist/compare-rbcmd.mjs');

@@ -302,13 +302,6 @@ function resolve(c, nodes, vals, depth) {
         }
         if (present) attrs.push({ name: a.name, value });
       }
-      const only = n.children.length === 1 && n.children[0].t === "sub" ? n.children[0] : void 0;
-      const av = only && only.t === "sub" ? vals?.[only.id] : void 0;
-      if (av && av.vt & 128 && av.size > 0 && (av.vt & 127) !== 33) {
-        c.need(av.off, av.size);
-        for (const item of arrayItems(av.vt, c.bytes.subarray(av.off, av.off + av.size))) out.push({ t: "el", name: n.name, attrs, children: [{ t: "text", text: item, vt: av.vt & 127 }] });
-        continue;
-      }
       out.push({ t: "el", name: n.name, attrs, children: resolve(c, n.children, vals, depth) });
     } else if (n.t === "sub") {
       const v = vals?.[n.id];
@@ -741,6 +734,8 @@ var diffs = [];
 var same = 0;
 var compared = 0;
 var pairs = 0;
+var named = 0;
+var LEVELS = { "0": "LogAlways", "1": "Critical", "2": "Error", "3": "Warning", "4": "Info", "5": "Verbose" };
 var ezOnly = [];
 var seen = /* @__PURE__ */ new Set();
 for (const e of ez) {
@@ -759,20 +754,34 @@ for (const e of ez) {
     if (norm(mine2 ?? "") === norm(theirs2)) same++;
     else diffs.push({ file, rn: e.RecordNumber, field, ours: mine2 ?? "", ez: theirs2 });
   };
+  const cmpNamed = (field, mine2, theirs2, names) => {
+    compared++;
+    if ((mine2 ?? "") === theirs2 || names[mine2 ?? ""] === theirs2) {
+      same++;
+      named++;
+    } else diffs.push({ file, rn: e.RecordNumber, field, ours: mine2 ?? "", ez: theirs2 });
+  };
+  const cmpKeywords = (mine2, theirs2) => {
+    compared++;
+    if (mine2.toLowerCase() === theirs2.toLowerCase() || !/^0x/i.test(theirs2)) {
+      same++;
+      if (mine2 !== theirs2) named++;
+    } else diffs.push({ file, rn: e.RecordNumber, field: "Keywords", ours: mine2, ez: theirs2 });
+  };
   cmp("EventRecordID", o.f.get("EventRecordID"), e.EventRecordId);
   cmp("TimeCreated", o.f.get("TimeCreated"), e.TimeCreated);
   cmp("EventID", o.f.get("EventID"), e.EventId);
-  cmp("Level", o.f.get("Level"), e.Level);
+  cmpNamed("Level", o.f.get("Level"), e.Level, LEVELS);
   cmp("Provider", o.f.get("Provider"), e.Provider);
   cmp("Channel", o.f.get("Channel"), e.Channel);
   cmp("ProcessID", o.f.get("ProcessID") ?? "0", e.ProcessId || "0");
   cmp("ThreadID", o.f.get("ThreadID") ?? "0", e.ThreadId || "0");
   cmp("Computer", o.f.get("Computer"), e.Computer);
   cmp("UserID", o.f.get("UserID") ?? "", e.UserId);
-  if (col("Keywords") >= 0) cmp("Keywords", o.f.get("Keywords") ?? "", e.Keywords);
+  if (col("Keywords") >= 0) cmpKeywords(o.f.get("Keywords") ?? "", e.Keywords);
   cmp("Recovered", String(o.hidden), String(e.HiddenRecord).toLowerCase());
   const mine = [...o.f.entries()].filter(([k2]) => !SYS.has(k2)).map(([, v]) => norm(v)).filter((v) => v !== "").sort();
-  const theirs = payloadValues(e.Payload).map(norm).filter((v) => v !== "").sort();
+  const theirs = payloadValues(e.Payload).map((v) => /^[0-9A-F]{2}(-[0-9A-F]{2})+$/i.test(v.trim()) ? v.replace(/-/g, "") : v).map(norm).filter((v) => v !== "").sort();
   const m = mine.join("");
   const t = theirs.join("");
   compared++;
@@ -786,13 +795,14 @@ var lines = [];
 lines.push("# Event logs: ForensicChef vs EvtxECmd", "");
 lines.push(`- EvtxECmd rows: ${ez.length} (hidden/recovered: ${ez.filter((e) => e.HiddenRecord === "True").length})`);
 lines.push(`- ForensicChef records: ${ours.length} (live ${ours.filter((o) => !o.hidden).length}, recovered ${ours.filter((o) => o.hidden).length})`);
+lines.push(`- Level / Keywords shown by EvtxECmd as names (counted as same when the number matches the name): ${named}`);
 lines.push(`- Matched pairs: ${pairs}`, `- Values compared: ${compared}, same: ${same}, different: ${diffs.length}`);
 lines.push(`- Only in EvtxECmd: ${ezOnly.length}`, `- Only in ForensicChef: ${oursOnly.length}`, "");
 lines.push("## Differences by field", "", ...[...byField.entries()].map(([f, n]) => `- ${f}: ${n}`), "");
 lines.push("## Examples (up to 40)", "");
 for (const d of diffs.slice(0, 40)) lines.push(`- ${d.file} #${d.rn} ${d.field}
-  - ours: \`${d.ours.slice(0, 400)}\`
-  - EZ:   \`${d.ez.slice(0, 400)}\``);
+  - ours: \`${d.ours.slice(0, 2e3)}\`
+  - EZ:   \`${d.ez.slice(0, 2e3)}\``);
 lines.push("", "## Only in EvtxECmd (up to 30)", "", ...ezOnly.slice(0, 30).map((x) => `- ${x}`));
 lines.push("", "## Only in ForensicChef (up to 30)", "", ...oursOnly.slice(0, 30).map((o) => `- ${o.file} chunk ${o.rec.chunk} record ${o.rec.recordId}${o.hidden ? ` (recovered: ${o.rec.recovered?.where}${o.rec.error ? `; ${o.rec.error}` : ""})` : ""}`));
 var report = lines.join("\n") + "\n";

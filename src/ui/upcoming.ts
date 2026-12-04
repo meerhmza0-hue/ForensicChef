@@ -20,11 +20,4 @@ export const UPCOMING: ToolCard[] = [
     tone: 'red',
     accepts: ['*.lnk', '*.automaticDestinations-ms'],
   },
-  {
-    title: 'Recycle Bin',
-    summary: 'Original paths, sizes and delete times from $I files.',
-    icon: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13'],
-    tone: 'orange',
-    accepts: ['$I*'],
-  },
 ];

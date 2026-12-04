@@ -378,7 +378,7 @@ function formatValue(vt, b, binxml) {
     case 10:
       return has(8) ? String(dv.getBigUint64(0, true)) : "";
     case 11:
-      return has(4) ? String(dv.getFloat32(0, true)) : "";
+      return has(4) ? float32Text(dv.getFloat32(0, true)) : "";
     case 12:
       return has(8) ? String(dv.getFloat64(0, true)) : "";
     case 13:
@@ -387,8 +387,9 @@ function formatValue(vt, b, binxml) {
       return hexUpper(b);
     case 15:
       return has(16) ? guidAt(b) : hexUpper(b);
+    // size_t / pointer: Windows writes it as hex, e.g. ProcessId 0x24c.
     case 16:
-      return b.length === 8 ? "0x" + dv.getBigUint64(0, true).toString(16).padStart(16, "0") : has(4) ? "0x" + dv.getUint32(0, true).toString(16).padStart(8, "0") : hexUpper(b);
+      return b.length === 8 ? hexLower(dv.getBigUint64(0, true)) : b.length === 4 ? hexLower(dv.getUint32(0, true)) : hexUpper(b);
     case 17:
       return has(8) ? filetimeToString(dv.getBigUint64(0, true)) : "";
     case 18:
@@ -404,6 +405,14 @@ function formatValue(vt, b, binxml) {
     default:
       return hexUpper(b);
   }
+}
+function float32Text(f) {
+  if (!Number.isFinite(f)) return String(f);
+  for (let p = 1; p <= 9; p++) {
+    const t = Number(f.toPrecision(p));
+    if (Math.fround(t) === f) return String(t);
+  }
+  return String(f);
 }
 function stripNul(s) {
   return s.replace(/\u0000+$/, "");
@@ -662,17 +671,19 @@ function extractFields(nodes) {
       } else add(c.name, textOf(c) ?? "");
     }
   }
-  const ud = child(ev, "UserData");
-  if (ud) {
-    const walk = (el) => {
-      const kids = el.children.filter((c) => c.t === "el");
-      if (!kids.length) {
-        add(el.name, textOf(el) ?? "");
-        return;
-      }
-      for (const k of kids) walk(k);
-    };
-    for (const c of ud.children) if (c.t === "el") walk(c);
+  const walk = (el) => {
+    const kids = el.children.filter((c) => c.t === "el");
+    if (!kids.length) {
+      add(el.name, textOf(el) ?? "");
+      return;
+    }
+    for (const k of kids) walk(k);
+  };
+  for (const c of ev.children) {
+    if (c.t !== "el" || c.name === "System" || c.name === "EventData" || c.name === "RenderingInfo") continue;
+    if (c.name === "UserData") {
+      for (const k of c.children) if (k.t === "el") walk(k);
+    } else walk(c);
   }
   return out2;
 }

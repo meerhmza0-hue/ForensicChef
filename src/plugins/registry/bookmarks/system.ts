@@ -28,25 +28,42 @@ export function decodeMountedDevice(d: Uint8Array): { kind: string; detail: stri
   if (d.length === 24 && String.fromCharCode(...d.subarray(0, 8)) === 'DMIO:ID:') {
     return { kind: 'GPT partition', detail: `Partition GUID ${guidAt(d, 8)}` };
   }
+  if (d.length === 16) {
+    const ascii = String.fromCharCode(...d);
+    const m = /^(TrueCrypt|VeraCrypt)Volume([A-Z])$/.exec(ascii);
+    if (m) return { kind: `${m[1]} volume`, detail: `"${ascii}" (a ${m[1]} volume mounted as ${m[2]}:; where the container is stored is not recorded here)` };
+  }
   const s = regString(d);
   if (/^[\\_?#\w&.{}-]{6,}/.test(s) && /[#\\]/.test(s)) return { kind: 'Device path', detail: s };
   return { kind: 'Binary', detail: hex(d, 32) };
 }
 
+/**
+ * MountedDevices names per device: "serial:<serial>" for USBSTOR device paths, and
+ * "pip:<ParentIdPrefix>" for STORAGE#RemovableMedia#<ParentIdPrefix>&RM paths (thumb drives on older Windows).
+ */
 function mountedMap(ctx: BookmarkCtx): Map<string, string[]> {
-  // serial (upper case) -> names it is mounted as
   const map = new Map<string, string[]>();
   const md = ctx.hive.get('MountedDevices');
   if (!md) return map;
+  const add = (k: string, name: string) => map.set(k, [...(map.get(k) || []), name]);
   for (const v of md.values()) {
     const s = regString(v.data());
-    const m = /USBSTOR#[^#]+#([^#]+)#/i.exec(s);
-    if (!m) continue;
-    const serial = m[1].toUpperCase();
     const name = v.name.replace(/^\\DosDevices\\/i, '').replace(/^\\\?\?\\/, '');
-    map.set(serial, [...(map.get(serial) || []), name]);
+    const m = /USBSTOR#[^#]+#([^#]+)#/i.exec(s);
+    if (m) add(`serial:${m[1].toUpperCase()}`, name);
+    const p = /STORAGE#RemovableMedia#(.+?)&RM#/i.exec(s);
+    if (p) add(`pip:${p[1].toUpperCase()}`, name);
   }
   return map;
+}
+
+/** Shown when no device has the last-arrival / last-removal properties (written by Windows 8 and later). */
+function noArrivalNote(rows: Row[], what: string): string[] {
+  if (!rows.length || rows.some((r) => r.cells.lastArrival || r.cells.lastRemoval)) return [];
+  return [
+    `No device here has the last-connected or last-removed properties (0066 / 0067), which Windows 8 and later write, so those columns are empty. On older systems Windows Registry Forensics (ch. 3, citing Rob Lee's tests) uses key last-write times instead: on Windows 7 the USBSTOR device key, on Vista the Enum\\USB device key, as an approximate last connection. The ${what} key last write is in its own column.`,
+  ];
 }
 
 const usbstor: BookmarkDef = {
@@ -70,6 +87,8 @@ const usbstor: BookmarkDef = {
       }
       for (const dev of cls.subkeys()) {
         const t = deviceTimes(dev);
+        const pip = str(dev, 'ParentIdPrefix');
+        const mountedAs = [...(mounted.get(`serial:${dev.name.toUpperCase()}`) || []), ...(pip ? mounted.get(`pip:${pip.toUpperCase()}`) || [] : [])];
         rows.push(
           row(ctx, dev, `${dev.offset}`, {
             vendor: parts.ven || '',
@@ -77,7 +96,8 @@ const usbstor: BookmarkDef = {
             revision: parts.rev || '',
             serial: dev.name,
             friendly: str(dev, 'FriendlyName'),
-            mounted: (mounted.get(dev.name.toUpperCase()) || []).join(', '),
+            pip,
+            mounted: mountedAs.join(', '),
             firstInstall: t.firstInstall,
             lastArrival: t.lastArrival,
             lastRemoval: t.lastRemoval,
@@ -94,6 +114,7 @@ const usbstor: BookmarkDef = {
         { key: 'revision', label: 'Rev' },
         { key: 'serial', label: 'Serial', mono: true },
         { key: 'friendly', label: 'Friendly name' },
+        { key: 'pip', label: 'ParentIdPrefix', mono: true },
         { key: 'mounted', label: 'Mounted as' },
         { key: 'firstInstall', label: 'First install (UTC)', mono: true },
         { key: 'lastArrival', label: 'Last connected (UTC)', mono: true },
@@ -105,6 +126,8 @@ const usbstor: BookmarkDef = {
         `Control set: ${ccs} (from Select\\Current).`,
         'A serial whose second character is "&" was made up by Windows because the device reported none.',
         'Times come from device properties 0064 (first install), 0066 (last arrival) and 0067 (last removal).',
+        '"Mounted as" matches MountedDevices by serial, or by ParentIdPrefix for thumb drives. A drive letter is reused by the next device, so it shows only the last device mounted there.',
+        ...noArrivalNote(rows, 'USBSTOR device'),
       ],
       path,
     );
@@ -161,7 +184,7 @@ const usb: BookmarkDef = {
         { key: 'lastWrite', label: 'Key last write (UTC)', mono: true },
       ],
       rows,
-      [`Control set: ${ccs}.`],
+      [`Control set: ${ccs}.`, ...noArrivalNote(rows, 'Enum\\USB device')],
       path,
     );
   },

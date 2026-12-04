@@ -1,6 +1,6 @@
 import type { ArtifactPlugin, Bookmark, EvidenceFile, GotoRef, OpenedArtifact, ResultTable, Row, TreeNode } from '../core/plugin';
 import { fromFile, loadEvidence } from '../core/loader';
-import { clear, h, icon, pathIcon, showProgress } from './dom';
+import { clear, h, icon, pathIcon, reveal, showProgress } from './dom';
 import { brandLink, networkBlocked } from './chrome';
 import { themeToggle } from './theme';
 import { hasValues, PROPERTY_COLUMN, splitTz, tablesZones, tzBanner, tzChip, tzLabel } from './tz';
@@ -341,7 +341,7 @@ export class App {
       row.append(h('span', { class: 'tw-space' }));
     }
     row.append(
-      h('button', { type: 'button', class: 'label', title: node.hint ? `Last write ${node.hint} UTC` : node.label, onclick: () => this.showNode(art, node.id) }, node.label),
+      h('button', { type: 'button', class: 'label', title: node.hint ? `Last write ${node.hint} UTC` : node.label, onclick: () => this.showNode(art, node.id) }, reveal(node.label)),
     );
     li.append(row);
     map.set(node.id, entry);
@@ -515,7 +515,7 @@ export class App {
       'div',
       { class: 'pathbar' },
       h('h1', {}, t.title),
-      t.subtitle ? h('div', { class: 'sub' }, t.subtitle) : null,
+      t.subtitle ? h('div', { class: 'sub' }, reveal(t.subtitle)) : null,
     );
     const notes = t.notes?.length ? h('ul', { class: 'notes' }, t.notes.map((n) => h('li', {}, n))) : null;
     const zones = tablesZones(t);
@@ -593,11 +593,11 @@ export class App {
         const v = r.cells[c.key] ?? '';
         if (c.key === PROPERTY_COLUMN) {
           const p = splitTz(v);
-          tr.append(h('td', {}, p.text, p.tz ? tzChip(p.tz) : null));
+          tr.append(h('td', {}, reveal(p.text), p.tz ? tzChip(p.tz) : null));
           continue;
         }
         const ctz = v ? r.cellTz?.[c.key] : undefined;
-        tr.append(h('td', { class: c.mono ? 'mono' : '', title: v.length > 60 ? v : undefined }, v, ctz ? tzChip(ctz) : null));
+        tr.append(h('td', { class: c.mono ? 'mono' : '', title: v.length > 60 ? v : undefined }, reveal(v), ctz ? tzChip(ctz) : null));
       }
       tbody.append(tr);
     }
@@ -627,7 +627,7 @@ export class App {
     const pairs: [string, string][] = r.details || t.columns.map((c) => [c.label, r.cells[c.key] ?? '']);
     const tzOf = new Map(t.columns.map((c) => [c.label, r.cellTz?.[c.key] ?? c.tz]));
     const dl = h('dl');
-    for (const [k, v] of pairs) dl.append(h('dt', {}, v ? tzLabel(k, tzOf.get(k)) : splitTz(k).text), h('dd', {}, v));
+    for (const [k, v] of pairs) dl.append(h('dt', {}, v ? tzLabel(k, tzOf.get(k)) : splitTz(k).text), h('dd', {}, reveal(v)));
     details.append(dl);
     if (r.goto && this.current.kind !== 'node') {
       const ref = r.goto;

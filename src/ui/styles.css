@@ -514,3 +514,6 @@ tr.clickable { cursor: pointer; }
 .ev-addf { background: none; border: 1px solid transparent; border-radius: 4px; color: var(--muted); font: inherit; font-size: 11px; line-height: 1.2; padding: 0 6px; cursor: pointer; white-space: nowrap; opacity: 0; }
 .ev-kv tr:hover .ev-addf, .ev-addf:focus-visible { opacity: 1; }
 .ev-addf:hover, .ev-addf:focus-visible { color: var(--accent); border-color: var(--line); background: var(--panel); }
+/* LNK tables: whole values, wrapped, never cut off */
+table.fullcells tbody td { overflow: visible; text-overflow: clip; max-width: none; }
+table.fullcells tbody td.wrapcell { white-space: normal; overflow-wrap: anywhere; min-width: 260px; max-width: 520px; }

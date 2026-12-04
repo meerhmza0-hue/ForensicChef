@@ -607,6 +607,8 @@ export class EvtxApp {
     wrap.addEventListener('scroll', () => { if (syncing) { syncing = false; return; } syncing = true; hbar.scrollLeft = wrap.scrollLeft; });
     const size = () => {
       inner.style.width = `${table.scrollWidth}px`;
+      // An opened event stays in view while the table scrolls sideways.
+      for (const d of wrap.querySelectorAll<HTMLElement>('.ev-detail')) d.style.width = `${wrap.clientWidth}px`;
       hbar.classList.toggle('hidden', table.scrollWidth <= wrap.clientWidth + 1);
     };
     requestAnimationFrame(size);
@@ -628,7 +630,7 @@ export class EvtxApp {
       body = h('table', { class: 'mini ev-kv' }, h('tbody', {}, e.fields.map(([k, val]) => h('tr', {},
         h('td', { class: 'muted mono' }, k),
         h('td', { class: 'mono wrap' }, ...reveal(val)),
-        h('td', {}, h('button', { type: 'button', class: 'btn small ghost', title: `Add ${k}=${val} to the search`, onclick: (ev: Event) => { ev.stopPropagation(); v.runQuery(addFilter(v.query, `${k}=${quote(val)}`)); this.render(); } }, '+ filter'))))));
+        h('td', { class: 'ev-addf-cell' }, h('button', { type: 'button', class: 'ev-addf', title: `Add ${k}=${val} to the search`, 'aria-label': `Add ${k} as a filter`, onclick: (ev: Event) => { ev.stopPropagation(); v.runQuery(addFilter(v.query, `${k}=${quote(val)}`)); this.render(); } }, '+ filter'))))));
     } else if (sub === 'xml') {
       let xml: string;
       try { xml = toXml(e.rec.tree()); } catch (err) { xml = `Could not decode: ${err instanceof Error ? err.message : String(err)}`; }

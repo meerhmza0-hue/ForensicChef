@@ -104,3 +104,14 @@ await build({
   logLevel: 'error',
 });
 console.log('dist/compare-rbcmd.mjs');
+
+await build({
+  entryPoints: ['tools/compare-lecmd.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node18',
+  outfile: 'dist/compare-lecmd.mjs',
+  logLevel: 'error',
+});
+console.log('dist/compare-lecmd.mjs');

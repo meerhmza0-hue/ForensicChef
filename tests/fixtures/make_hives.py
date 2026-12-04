@@ -417,6 +417,8 @@ def build_system():
         ('MountedDevices', [
             ('\\DosDevices\\E:', 3, sz(usb_path)[:-2]),
             ('\\DosDevices\\C:', 3, struct.pack('<IQ', 0x12345678, 1048576)),
+            ('\\DosDevices\\T:', 3, b'TrueCryptVolumeT'),
+            ('\\DosDevices\\F:', 3, sz('\\??\\STORAGE#RemovableMedia#7&24e8d74f&0&RM#{53f5630d-b6bf-11d0-94f2-00a0c91efb8b}')[:-2]),
         ], []),
         ('ControlSet001', [], [
             ('Control', [], [
@@ -439,6 +441,8 @@ def build_system():
             ('Enum', [], [
                 ('USBSTOR', [], [('Disk&Ven_Kingston&Prod_DataTraveler&Rev_1.00', [], [
                     ('ABC123&0', [('FriendlyName', 1, sz('Kingston DataTraveler USB Device'))], [props]),
+                ]), ('Disk&Ven_Generic-&Prod_Multi-Card&Rev_1.00', [], [
+                    ('20071114173400000&0', [('FriendlyName', 1, sz('Generic- Multi-Card USB Device')), ('ParentIdPrefix', 1, sz('7&24e8d74f&0'))], []),
                 ])]),
                 ('USB', [], [('VID_0951&PID_1666', [], [
                     ('ABC123', [('DeviceDesc', 1, sz('@usb.inf,%usb.devicedesc%;USB Mass Storage Device')),
@@ -529,27 +533,42 @@ def build_software():
     return b.finish(tree(b, spec, root=True), name='SOFTWARE')
 
 
-def build_sam():
-    b = Builder(hbin_pages=4)
+def sam_user(rid, uname, full, nt_blob, lm_blob=b'\x00\x00\x01\x00'):
     f = bytearray(0x50)
     struct.pack_into('<Q', f, 0x08, FT)            # last login
     struct.pack_into('<Q', f, 0x18, FT - 864000000000)  # password last set
     struct.pack_into('<Q', f, 0x20, 0x7FFFFFFFFFFFFFFF)  # never expires
-    struct.pack_into('<I', f, 0x30, 1001)
+    struct.pack_into('<I', f, 0x30, rid)
     struct.pack_into('<H', f, 0x38, 0x0210)
     struct.pack_into('<HH', f, 0x40, 2, 17)
-    name = 'analyst'.encode('utf-16-le')
-    full = 'Case Analyst'.encode('utf-16-le')
+    name = uname.encode('utf-16-le')
+    fulln = full.encode('utf-16-le')
     v = bytearray(0xCC)
-    struct.pack_into('<II', v, 0x0C, 0, len(name))
-    struct.pack_into('<II', v, 0x18, len(name), len(full))
-    v += name + full
+    data = bytearray()
+    def put(entry, blob):
+        struct.pack_into('<II', v, entry, len(data), len(blob))
+        data.extend(blob)
+        while len(data) % 4:
+            data.append(0)
+    put(0x0C, name)
+    put(0x18, fulln)
+    put(0x9C, lm_blob)
+    put(0xA8, nt_blob)
+    return bytes(f), bytes(v + data)
+
+
+def build_sam():
+    b = Builder(hbin_pages=4)
+    # analyst: AES-style NT hash blob (revision 2, 24-byte header + 32 bytes) = a hash is stored.
+    f1, v1 = sam_user(1001, 'analyst', 'Case Analyst', struct.pack('<HHI', 0, 2, 0x10) + bytes(16) + b'\x11' * 32)
+    # nopass: RC4-style blob with only its 4-byte header = no hash.
+    f2, v2 = sam_user(1002, 'nopass', '', struct.pack('<HH', 0, 1))
     spec = ('ROOT', [], [('SAM', [], [('Domains', [], [('Account', [], [('Users', [], [
-        ('000003E9', [('F', 3, bytes(f)), ('V', 3, bytes(v))], []),
-        ('Names', [], [('analyst', [('', 0x3E9, b'')], [])]),
+        ('000003E9', [('F', 3, f1), ('V', 3, v1)], []),
+        ('000003EA', [('F', 3, f2), ('V', 3, v2)], []),
+        ('Names', [], [('analyst', [('', 0x3E9, b'')], []), ('nopass', [('', 0x3EA, b'')], [])]),
     ])])])])])
     return b.finish(tree(b, spec, root=True), name='SAM')
-
 
 if __name__ == '__main__':
     main()

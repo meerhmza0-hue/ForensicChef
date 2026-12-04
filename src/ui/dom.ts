@@ -2,6 +2,7 @@
  * Tiny DOM helpers. Text from evidence is only ever set through
  * textContent, never as HTML, so hive contents cannot inject markup.
  */
+import { hasHidden, hiddenMarker, splitHidden } from '../core/hidden';
 
 type Child = Node | string | null | undefined | false;
 
@@ -119,4 +120,14 @@ export function showProgress(box: HTMLElement, msg: string, fraction?: number): 
     fill.style.width = `${v}%`;
     pct.textContent = `${v}%`;
   }
+}
+
+/**
+ * Evidence text with hidden characters (bidi overrides, zero-width and odd spaces,
+ * control characters) shown as visible "⟨U+202E⟩" markers. Only the display
+ * changes; the evidence bytes and the hex pane are untouched.
+ */
+export function reveal(s: string): (string | HTMLElement)[] {
+  if (!hasHidden(s)) return [s];
+  return splitHidden(s).map((p) => (p.hidden ? h('span', { class: 'hidden-char', title: 'Hidden character in the evidence' }, hiddenMarker(p.text)) : p.text));
 }

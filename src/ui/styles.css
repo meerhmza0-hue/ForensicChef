@@ -414,3 +414,6 @@ tr.clickable { cursor: pointer; }
 @media (max-width: 640px) { .frow .fjoin { width: auto; } .frow .fcol, .frow .fval { width: 100%; } }
 .fbar input[type=search].filter { width: 320px; max-width: 100%; }
 .find input:focus-visible, .find select:focus-visible { outline: none; }
+
+/* Hidden characters in evidence text (bidi overrides, zero-width, odd spaces) shown as markers. */
+.hidden-char { color: var(--warn); background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 3px; padding: 0 2px; font-family: var(--mono); font-size: 11px; }

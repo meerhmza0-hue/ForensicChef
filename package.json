@@ -4,6 +4,7 @@
   "description": "Offline, in-browser Windows forensic artifact parser",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:pages": "node scripts/build.mjs && node scripts/build-pages.mjs",
     "test": "node scripts/test.mjs",
     "typecheck": "tsc -p .",
     "fixtures": "python3 tests/fixtures/make_hives.py"

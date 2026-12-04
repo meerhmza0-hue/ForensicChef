@@ -1,7 +1,7 @@
 import type { Row } from '../../../core/plugin';
 import { filetimeToString, unixToString } from '../../../core/time';
 import { lastWrite, notFound, num, row, str, table, type BookmarkDef } from './util';
-import { RUN_COLUMNS, runKeyRows } from './ntuser';
+import { RUN_COLUMNS, runKeyRows, runNotes } from './ntuser';
 
 const installed: BookmarkDef = {
   id: 'software.installed',
@@ -69,7 +69,7 @@ const runKeys: BookmarkDef = {
       `WOW6432Node\\${base}\\Run`,
       `WOW6432Node\\${base}\\RunOnce`,
     ]);
-    return table('Run keys (machine)', RUN_COLUMNS, rows, found.length ? [] : ['No Run keys found in this hive.']);
+    return table('Run keys (machine)', RUN_COLUMNS, rows, runNotes(rows, found));
   },
 };
 

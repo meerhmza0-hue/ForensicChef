@@ -76,7 +76,7 @@ export class LnkApp {
     for (const inp of [this.fileInput, this.folderInput]) {
       inp.addEventListener('change', async () => {
         const list = inp.files;
-        if (list && list.length) await this.open(Array.from(list).map((f) => fromFile(f)));
+        if (list && list.length) await this.open(Array.from(list).map((f) => fromFile(f)), inp === this.fileInput);
         inp.value = '';
       });
     }
@@ -116,18 +116,25 @@ export class LnkApp {
 
   // ---------- loading ----------
 
-  private async open(files: EvidenceFile[]) {
+  /** pickedFiles: opened with the Windows Open dialog, which hands the browser a shortcut's target instead of the .lnk. */
+  private async open(files: EvidenceFile[], pickedFiles = false) {
     showProgress(this.busy, `Checking ${fmtInt(files.length)} file${files.length === 1 ? '' : 's'}…`);
     await new Promise((r) => setTimeout(r, 30));
     try {
       const got = lnkFiles(files);
       if (!got.length) {
-        this.toast('No .lnk, automaticDestinations-ms or customDestinations-ms files found in what was opened.');
+        this.toast(pickedFiles
+          ? `No shortcut or jump list in what was opened (${files.map((f) => f.name).slice(0, 3).join(', ')}${files.length > 3 ? ', …' : ''}). The Windows Open dialog gives the browser the file a .lnk points to, not the .lnk itself. Use Select a folder, or drag the .lnk files onto this page.`
+          : 'No .lnk, automaticDestinations-ms or customDestinations-ms files found in what was opened.');
         return;
       }
       const res = await loadEvidence([this.plugin], got, (m, f) => showProgress(this.busy, m, f));
       if (this.life.signal.aborted) return;
       if (res.errors.length) this.toast(`Could not open: ${res.errors.map((e) => e.message).join('; ')}`);
+      else if (pickedFiles && got.length < files.length) {
+        const left = files.filter((f) => !got.includes(f)).map((f) => f.name);
+        this.toast(`${left.length} selected file${left.length === 1 ? ' is' : 's are'} not a shortcut or jump list (${left.slice(0, 3).join(', ')}${left.length > 3 ? ', …' : ''}). If you picked .lnk files, Windows gave the browser their targets instead: use Select a folder or drag and drop.`);
+      }
       const art = res.opened[0] as LnkArtifact | undefined;
       if (art) {
         this.art = art;
@@ -703,6 +710,7 @@ export class LnkApp {
           h('button', { type: 'button', class: 'btn primary big', onclick: () => this.folderInput.click() }, icon('folder', 18), 'Select a folder'),
           h('button', { type: 'button', class: 'btn big', onclick: () => this.fileInput.click() }, icon('file', 18), 'Select files')),
         h('span', { class: 'muted' }, 'or drop files anywhere on this page'),
+        h('p', { class: 'muted' }, 'For .lnk files use Select a folder or drag and drop. With Select files, the Windows Open dialog hands the browser the file the shortcut points to, not the shortcut.'),
         h('div', { class: 'chips' }, c.accepts.map((x) => h('span', { class: 'chip' }, x)))),
       h('ul', { class: 'promises' },
         h('li', {}, 'Runs fully offline. The page blocks all network requests.'),

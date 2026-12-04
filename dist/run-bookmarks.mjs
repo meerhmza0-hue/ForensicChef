@@ -307,6 +307,19 @@ var RegValue = class {
   get size() {
     return this.rawSize & 2147483647;
   }
+  /**
+   * Bytes after the value's data up to the end of its data cell ("value slack").
+   * Not part of the value; may hold older data. Empty for inline and big data.
+   */
+  slack() {
+    if (this.inline || this.size === 0) return new Uint8Array(0);
+    const h = this.hive;
+    const c = h.cell(this.dataOffset);
+    if (!c) return new Uint8Array(0);
+    if (h.base.minor > 3 && this.size > BIG_DATA_SEGMENT && h.r.ascii(c.data, 2) === "db") return new Uint8Array(0);
+    if (this.size >= c.dataSize) return new Uint8Array(0);
+    return h.r.slice(c.data + this.size, c.dataSize - this.size);
+  }
   /** The value's data bytes (a read-only view where possible). */
   data() {
     if (this._data) return this._data;
@@ -2530,13 +2543,13 @@ var tasks = {
     const tk = ctx.hive.get(`${base}\\Tasks`);
     if (!tk) return notFound("Scheduled tasks", `${base}\\Tasks`);
     const treeById = /* @__PURE__ */ new Map();
-    const walk2 = (k) => {
+    const walk3 = (k) => {
       const id = str(k, "Id");
       if (id) treeById.set(id.toUpperCase(), k);
-      for (const s of k.subkeys()) walk2(s);
+      for (const s of k.subkeys()) walk3(s);
     };
     const tree = ctx.hive.get(`${base}\\Tree`);
-    if (tree) walk2(tree);
+    if (tree) walk3(tree);
     const writesSd = [...treeById.values()].some((k) => !!k.value("SD"));
     const rows = [];
     for (const t of tk.subkeys()) {
@@ -4638,6 +4651,196 @@ var networkCards = {
 var NTUSER_ACTIVITY = [adobe, applets, acmru, vnc, officeAddinsUser, audio];
 var SOFTWARE_ACTIVITY = [landesk, networkCards, officeAddinsMachine];
 
+// src/core/hidden.ts
+var HIDDEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00A0\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u2000-\u200F\u2028-\u202F\u205F-\u206F\u3000\u3164\uFEFF\uFFA0\uFFF9-\uFFFB]/g;
+function hasHidden(s) {
+  HIDDEN.lastIndex = 0;
+  return HIDDEN.test(s);
+}
+function hiddenMarker(ch) {
+  return `\u27E8U+${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}\u27E9`;
+}
+function splitHidden(s) {
+  const out2 = [];
+  let last = 0;
+  HIDDEN.lastIndex = 0;
+  for (let m = HIDDEN.exec(s); m; m = HIDDEN.exec(s)) {
+    if (m.index > last) out2.push({ text: s.slice(last, m.index), hidden: false });
+    out2.push({ text: m[0], hidden: true });
+    last = m.index + 1;
+  }
+  if (last < s.length) out2.push({ text: s.slice(last), hidden: false });
+  return out2;
+}
+function revealText(s) {
+  return splitHidden(s).map((p) => p.hidden ? hiddenMarker(p.text) : p.text).join("");
+}
+
+// src/plugins/registry/bookmarks/checks.ts
+var DUMP = { 0: "None", 1: "Complete memory dump", 2: "Kernel memory dump", 3: "Small memory dump (minidump)", 7: "Automatic memory dump" };
+var evidenceSettings = {
+  id: "system.evidencesettings",
+  group: "SYSTEM",
+  section: "Security settings",
+  label: "Settings that change evidence",
+  description: "Hibernation, crash dumps, file name tunnelling and Windows Firewall: settings that decide which artifacts exist.",
+  run(ctx) {
+    const ccs = currentControlSet(ctx.hive);
+    const c = `${ccs}\\Control`;
+    const fw = `${ccs}\\Services\\SharedAccess\\Parameters\\FirewallPolicy`;
+    const on = (n) => n === void 0 ? "" : n ? "Yes" : "No";
+    const t = settingsTable(ctx, "Settings that change evidence", [
+      { key: `${c}\\Power`, value: "HibernateEnabled", label: "Hibernation", meaning: (n) => n === void 0 ? "" : n ? "On (hiberfil.sys may hold memory)" : "Off", warn: (n) => n === 0 },
+      { key: `${c}\\Power`, value: "HiberFileSizePercent", label: "Hibernation file size (%)", meaning: () => "" },
+      { key: `${c}\\CrashControl`, value: "CrashDumpEnabled", label: "Crash dump type", meaning: (n) => n === void 0 ? "" : DUMP[n] || "", warn: (n) => n === 0 },
+      { key: `${c}\\CrashControl`, value: "DumpFile", label: "Crash dump file", meaning: () => "" },
+      { key: `${c}\\CrashControl`, value: "MinidumpDir", label: "Minidump folder", meaning: () => "" },
+      { key: `${c}\\CrashControl`, value: "Overwrite", label: "Overwrite existing dump", meaning: on },
+      { key: `${c}\\FileSystem`, value: "MaximumTunnelEntries", label: "File name tunnelling (max entries)", meaning: (n) => n === 0 ? "Off" : n === void 0 ? "" : "On", warn: (n) => n === 0 },
+      { key: `${c}\\FileSystem`, value: "MaximumTunnelEntryAgeInSeconds", label: "File name tunnelling (seconds kept)", meaning: () => "" },
+      ...["DomainProfile", "StandardProfile", "PublicProfile"].flatMap((p) => [
+        { key: `${fw}\\${p}`, value: "EnableFirewall", label: `Firewall: ${p}`, meaning: (n) => n === void 0 ? "" : n ? "On" : "Off", warn: (n) => n === 0 },
+        { key: `${fw}\\${p}`, value: "DisableNotifications", label: `Firewall notifications: ${p}`, meaning: (n) => n === void 0 ? "" : n ? "Off" : "On" }
+      ])
+    ], [
+      `Control set: ${ccs}. Values are shown as stored, with Microsoft's meaning beside them. A setting that is missing uses the Windows default and is not listed.`,
+      "File name tunnelling: when a file is deleted or renamed and a new file takes its name within the time kept (15 seconds by default), Windows gives the new file the old file's creation time (Microsoft KB 172190). MaximumTunnelEntries 0 turns this off.",
+      "Turning off hibernation, crash dumps or the firewall removes artifacts (hiberfil.sys, memory dumps, firewall logs) or changes what can reach the system (Ch. 1)."
+    ]);
+    for (const p of ["DomainProfile", "StandardProfile"]) {
+      const list = ctx.hive.get(`${fw}\\${p}\\AuthorizedApplications\\List`);
+      for (const v of list?.values() || []) {
+        t.rows.push(row(ctx, list, `${list.offset}:${v.name}`, { setting: `Firewall exception: ${p}`, value: str(list, v.name), meaning: "Program allowed through the firewall", key: `${fw}\\${p}\\AuthorizedApplications\\List` }, v.name));
+      }
+    }
+    return t;
+  }
+};
+var knownDlls = {
+  id: "system.knowndlls",
+  group: "SYSTEM",
+  section: "Security settings",
+  label: "KnownDLLs",
+  description: "DLLs that Windows always loads from System32, which protects them from DLL search-order hijacking.",
+  run(ctx) {
+    const ccs = currentControlSet(ctx.hive);
+    const path = `${ccs}\\Control\\Session Manager\\KnownDLLs`;
+    const k = ctx.hive.get(path);
+    if (!k) return notFound("KnownDLLs", path);
+    const rows = k.values().map((v) => row(ctx, k, `${k.offset}:${v.name}`, { name: v.name, dll: v.type === 7 ? regMultiString(v.data()).join(", ") : str(k, v.name) }, v.name));
+    return table(
+      "KnownDLLs",
+      [col("name", "Value"), col("dll", "DLL", true)],
+      rows,
+      [
+        `Control set: ${ccs}. Key last write (UTC) ${lastWrite(k)}.`,
+        "A DLL listed here is always loaded from System32, so a copy of the same name placed in a program's folder is not loaded. A shell extension DLL that is not listed here and has no folder can be hijacked (Ch. 3, see Approved shell extensions)."
+      ],
+      path
+    );
+  }
+};
+var recycleSettings = {
+  id: "ntuser.recyclesettings",
+  group: "NTUSER",
+  section: "Security settings",
+  label: "Recycle Bin bypass",
+  description: "NukeOnDelete and NoRecycleFiles: settings that delete files at once instead of moving them to the Recycle Bin.",
+  run(ctx) {
+    const rows = [];
+    const bb = ctx.hive.get("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket");
+    const add = (k, name, where) => {
+      const n = num(k, name);
+      if (n === void 0) return;
+      const r = row(ctx, k, `${k.offset}:${name}`, { where, setting: name, value: String(n), meaning: n ? "Files are deleted at once (no Recycle Bin)" : "Recycle Bin used", lastWrite: lastWrite(k) }, name);
+      if (n) r.tone = "warn";
+      rows.push(r);
+    };
+    if (bb) {
+      add(bb, "NukeOnDelete", "BitBucket");
+      for (const vol of bb.subkey("Volume")?.subkeys() || []) add(vol, "NukeOnDelete", `BitBucket\\Volume\\${vol.name}`);
+    }
+    const pol = ctx.hive.get("Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer");
+    if (pol) add(pol, "NoRecycleFiles", "Policies\\Explorer");
+    return table(
+      "Recycle Bin bypass",
+      [col("where", "Key", true), col("setting", "Setting"), col("value", "Value"), col("meaning", "Meaning"), col("lastWrite", "Key last write (UTC)", true)],
+      rows,
+      [rows.length ? "When NukeOnDelete or NoRecycleFiles is 1, deleted files skip the Recycle Bin, so there are no $I/$R files for them. Volume keys are named by volume GUID." : "No NukeOnDelete or NoRecycleFiles values in this hive, so the Recycle Bin is used as normal."]
+    );
+  }
+};
+var LARGE_BINARY = 4096;
+var SCRIPT = /powershell|pwsh|mshta|javascript:|vbscript:|wscript|cscript|frombase64string|-enc(odedcommand)?\s|iex\s*\(|invoke-expression|downloadstring|regsvr32[^\n]*\/i:http/i;
+function walk(root, visit) {
+  const stack = [root];
+  const seen = /* @__PURE__ */ new Set();
+  while (stack.length) {
+    const k = stack.pop();
+    if (seen.has(k.offset)) continue;
+    seen.add(k.offset);
+    visit(k);
+    stack.push(...k.subkeys());
+  }
+}
+function hiveChecks(ctx) {
+  const rows = [];
+  walk(ctx.hive.root(), (k) => {
+    if (!k.isRoot && hasHidden(k.name)) {
+      const r = row(ctx, k, `${k.offset}:name`, { check: "Hidden characters in key name", key: k.path, value: "", size: "", detail: revealText(k.name), lastWrite: lastWrite(k) });
+      r.tone = "warn";
+      rows.push(r);
+    }
+    for (const v of k.values()) {
+      const add = (check, detail, warn = true) => {
+        const r = row(ctx, k, `${k.offset}:${v.name}:${check}`, { check, key: k.path, value: revealText(v.name || "(default)"), size: String(v.size), detail, lastWrite: lastWrite(k) }, v.name);
+        if (warn) r.tone = "warn";
+        rows.push(r);
+      };
+      if (hasHidden(v.name)) add("Hidden characters in value name", revealText(v.name));
+      if (v.size === 0 || v.size > 16 * 1024 * 1024) continue;
+      const d = v.data();
+      if (d.length >= 2 && d[0] === 77 && d[1] === 90) add("Data starts with MZ (program)", decodeValue(3, d.subarray(0, 16)).display);
+      const isText = v.type === 1 || v.type === 2 || v.type === 7;
+      if (isText && v.size < 1024 * 1024) {
+        const s = decodeValue(v.type, d).full;
+        if (/TVqQAAMAAAAEAAAA|TVpQAAIAAAAEAA/.test(s)) add("Text holds a Base64 program (TVqQ...)", s.slice(0, 160));
+        if (SCRIPT.test(s)) add("Script or command text", s.length > 200 ? `${s.slice(0, 200)}\u2026` : s, false);
+      }
+      if ((v.type === 3 || v.type === 0) && v.size >= LARGE_BINARY) add(`Binary value of ${LARGE_BINARY} bytes or more`, `${v.size} bytes`, false);
+    }
+  });
+  const order = (r) => r.tone === "warn" ? 0 : 1;
+  rows.sort((a, b) => order(a) - order(b) || Number(b.cells.size || 0) - Number(a.cells.size || 0));
+  return rows;
+}
+function checksBookmark(group) {
+  return {
+    id: `${group.toLowerCase()}.checks`,
+    group,
+    section: "Hive checks",
+    label: "Hive-wide checks",
+    description: "Every key and value in this hive: hidden-character names, data that is a program, script text and large binary values.",
+    run(ctx) {
+      const rows = hiveChecks(ctx);
+      return table(
+        "Hive-wide checks",
+        [col("check", "Check"), col("key", "Key", true), col("value", "Value"), col("size", "Size (bytes)"), col("detail", "Detail", true), col("lastWrite", "Key last write (UTC)", true)],
+        rows,
+        [
+          "Malware has kept programs, scripts and configuration in registry values, and hidden key and value names with invisible or right-to-left characters (Ch. 1 and 3). These are leads to check, not findings: Windows and installed programs store large binary values and command lines too.",
+          `Highlighted rows: hidden characters, data starting with "MZ" (a Windows program), or Base64 text that starts like a program. Not highlighted: script or command words (powershell, mshta, javascript: and similar) and binary values of ${LARGE_BINARY} bytes or more. Use the column filters to narrow the list.`,
+          "Deleted keys and values are not included; see Deleted entries."
+        ]
+      );
+    }
+  };
+}
+var SYSTEM_CHECKS = [evidenceSettings, knownDlls, checksBookmark("SYSTEM")];
+var SOFTWARE_CHECKS = [checksBookmark("SOFTWARE")];
+var NTUSER_CHECKS = [recycleSettings, checksBookmark("NTUSER")];
+var SAM_CHECKS = [checksBookmark("SAM")];
+
 // src/plugins/registry/index.ts
 var LOG_RE = /^(.*)\.(log|log1|log2)$/i;
 var SAV_RE = /^(.*)\.sav$/i;
@@ -4647,10 +4850,10 @@ var VIEW_LABELS = {
   sav: "Setup backup (.SAV)"
 };
 var BOOKMARKS_BY_KIND = {
-  NTUSER: [...NTUSER_BOOKMARKS, ...NTUSER_BOOKMARKS_2, ...NTUSER_PERSISTENCE, ...NTUSER_ACTIVITY],
-  SYSTEM: [...SYSTEM_BOOKMARKS, ...SYSTEM_BOOKMARKS_2, ...SYSTEM_PERSISTENCE],
-  SOFTWARE: [...SOFTWARE_BOOKMARKS, ...SOFTWARE_BOOKMARKS_2, ...SOFTWARE_PERSISTENCE, ...SOFTWARE_ACTIVITY],
-  SAM: SAM_BOOKMARKS
+  NTUSER: [...NTUSER_BOOKMARKS, ...NTUSER_BOOKMARKS_2, ...NTUSER_PERSISTENCE, ...NTUSER_ACTIVITY, ...NTUSER_CHECKS],
+  SYSTEM: [...SYSTEM_BOOKMARKS, ...SYSTEM_BOOKMARKS_2, ...SYSTEM_PERSISTENCE, ...SYSTEM_CHECKS],
+  SOFTWARE: [...SOFTWARE_BOOKMARKS, ...SOFTWARE_BOOKMARKS_2, ...SOFTWARE_PERSISTENCE, ...SOFTWARE_ACTIVITY, ...SOFTWARE_CHECKS],
+  SAM: [...SAM_BOOKMARKS, ...SAM_CHECKS]
 };
 function dirOf(path) {
   const i = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
@@ -4675,10 +4878,13 @@ function valueRow(v) {
   if (!v.inline) details.push(["Data cell offset", hex32(v.dataOffset)]);
   if (v.dataNote) details.push(["Note", v.dataNote]);
   if (v.deleted) details.push(["State", "Recovered from unallocated space"]);
+  const slack = v.slack();
+  if (slack.length) details.push(["Slack", `${slack.length} bytes after the data in its cell (not part of the value; shown in the hex pane)`]);
   return {
     key: v.name,
     cells: { name: v.name || "(default)", type: typeName(v.type), data: dec.display, size: String(v.size) },
     bytes: data,
+    slack: slack.length ? slack : void 0,
     details,
     tone: v.deleted ? "deleted" : v.dataNote ? "warn" : void 0
   };
@@ -5353,10 +5559,10 @@ var hives = arg("hives");
 var out = arg("out");
 mkdirSync(out, { recursive: true });
 var files = [];
-(function walk(d) {
+(function walk2(d) {
   for (const f of readdirSync(d)) {
     const p = join(d, f);
-    if (statSync(p).isDirectory()) walk(p);
+    if (statSync(p).isDirectory()) walk2(p);
     else files.push(fromBytes(p.slice(hives.length).replace(/^[\\/]/, ""), new Uint8Array(readFileSync(p))));
   }
 })(hives);

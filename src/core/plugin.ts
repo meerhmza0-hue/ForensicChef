@@ -80,6 +80,8 @@ export interface Row {
   cells: Record<string, string>;
   /** Raw bytes for the hex pane. */
   bytes?: Uint8Array;
+  /** Bytes after the data in its cell (not part of the value), shown under the data in the hex pane. */
+  slack?: Uint8Array;
   /** Extra decoded details shown under the table. */
   details?: [string, string][];
   goto?: GotoRef;

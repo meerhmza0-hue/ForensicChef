@@ -634,6 +634,9 @@ export class App {
       details.append(h('button', { type: 'button', class: 'btn small', onclick: () => this.goto(ref) }, 'Open key in tree'));
     }
     hexPane.textContent = r.bytes ? hexDump(r.bytes) : 'No raw bytes for this row.';
+    if (r.slack?.length) {
+      hexPane.textContent += `\n\nSlack (not part of the value): ${r.slack.length} bytes after the data, up to the end of its cell. It may hold older data.\n${hexDump(r.slack)}`;
+    }
   }
 
   private welcome(): HTMLElement {

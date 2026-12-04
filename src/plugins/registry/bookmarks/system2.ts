@@ -242,7 +242,7 @@ const sourceOs: BookmarkDef = {
         col('installDate', 'Install date (UTC)', true), col('installTime', 'Install time (UTC)', true), col('owner', 'Registered owner'), col('lastWrite', 'Key last write (UTC)', true),
       ],
       rows,
-      rows.length ? ['The date in the key name is when the upgrade happened, in the local time of the system.'] : ['No Source OS keys: no feature upgrade recorded in this hive.'],
+      rows.length ? ['The date in the key name is shown as Windows wrote it. Its time zone is not documented, so it carries no time label.'] : ['No Source OS keys: no feature upgrade recorded in this hive.'],
       'Setup',
     );
   },
@@ -461,7 +461,7 @@ const deviceClasses: BookmarkDef = {
       'Device classes',
       [col('kind', 'Interface class'), col('device', 'Device', true), col('instance', 'Device instance', true), col('lastWrite', 'Key last write (UTC)', true)],
       rows,
-      [`Control set: ${ccs}. Only storage, portable, USB and Bluetooth interface classes are listed; every class is in the tree. Last write often reflects the first time the device was connected.`],
+      [`Control set: ${ccs}. Only storage, portable, USB and Bluetooth interface classes are listed; every class is in the tree. For disk and volume interfaces, the key last write is the first time the device was connected during the most recent boot session, not the first time ever (Windows Registry Forensics, ch. 3, citing Rob Lee's tests).`],
       path,
     );
   },

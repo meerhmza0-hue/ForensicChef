@@ -375,12 +375,46 @@
    ]
   },
   {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "!Keep",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
    "path": "Software\\Microsoft\\Windows\\CurrentVersion",
    "ts": "2022-06-18 04:26:40",
    "values": []
   },
   {
    "path": "Software\\Microsoft\\Windows",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows NT\\CurrentVersion\\Windows",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "load",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "run",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows NT\\CurrentVersion",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows NT",
    "ts": "2022-06-18 04:26:40",
    "values": []
   },
@@ -497,6 +531,71 @@
  ],
  "SOFTWARE": [
   {
+   "path": "Classes\\CLSID\\{AAAA0001-0000-0000-0000-000000000001}\\InprocServer32",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "",
+     "type": "REG_EXPAND_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Classes\\CLSID\\{AAAA0001-0000-0000-0000-000000000001}",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Classes\\CLSID\\{AAAA0002-0000-0000-0000-000000000002}\\InprocServer32",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "",
+     "type": "REG_EXPAND_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Classes\\CLSID\\{AAAA0002-0000-0000-0000-000000000002}",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Classes\\CLSID\\{BBBB0001-0000-0000-0000-000000000001}\\InprocServer32",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "",
+     "type": "REG_EXPAND_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Classes\\CLSID\\{BBBB0001-0000-0000-0000-000000000001}",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Classes\\CLSID",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
    "path": "Classes",
    "ts": "2022-06-18 04:26:40",
    "values": []
@@ -517,6 +616,16 @@
   },
   {
    "path": "Microsoft\\Windows\\CurrentVersion\\Authentication",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows\\CurrentVersion\\Explorer\\Browser Helper Objects\\{BBBB0001-0000-0000-0000-000000000001}",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows\\CurrentVersion\\Explorer\\Browser Helper Objects",
    "ts": "2022-06-18 04:26:40",
    "values": []
   },
@@ -549,6 +658,25 @@
      "type": "REG_EXPAND_SZ"
     }
    ]
+  },
+  {
+   "path": "Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "{AAAA0001-0000-0000-0000-000000000001}",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "{AAAA0002-0000-0000-0000-000000000002}",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows\\CurrentVersion\\Shell Extensions",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
   },
   {
    "path": "Microsoft\\Windows\\CurrentVersion\\Uninstall\\{APP-1}",
@@ -604,6 +732,59 @@
   },
   {
    "path": "Microsoft\\Windows Defender",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Custom\\notepad.exe",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "{11112222-3333-4444-5555-666677778888}.sdb",
+     "type": "REG_QWORD"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Custom",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\InstalledSDB\\{11112222-3333-4444-5555-666677778888}",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "DatabaseDescription",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "DatabaseInstallTimeStamp",
+     "type": "REG_QWORD"
+    },
+    {
+     "name": "DatabasePath",
+     "type": "REG_EXPAND_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\InstalledSDB\\{99998888-0000-0000-0000-000000000000}",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "DatabasePath",
+     "type": "REG_EXPAND_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\InstalledSDB",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags",
    "ts": "2022-06-18 04:26:40",
    "values": []
   },
@@ -799,6 +980,57 @@
    "values": []
   },
   {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Svchost",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "LocalService",
+     "type": "REG_MULTI_SZ"
+    },
+    {
+     "name": "netsvcs",
+     "type": "REG_MULTI_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Windows",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "AppInit_DLLs",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "LoadAppInit_DLLs",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Winlogon\\Notify\\evilnotify",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "DllName",
+     "type": "REG_EXPAND_SZ"
+    },
+    {
+     "name": "Impersonate",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "Logon",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\Winlogon\\Notify",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
    "path": "Microsoft\\Windows NT\\CurrentVersion\\Winlogon",
    "ts": "2022-06-18 04:26:40",
    "values": [
@@ -984,6 +1216,30 @@
   },
   {
    "path": "ControlSet001\\Control",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Enum\\Root\\LEGACY_EVILSVC\\0000",
+   "ts": "2022-06-18 04:26:52",
+   "values": [
+    {
+     "name": "DeviceDesc",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "Service",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Enum\\Root\\LEGACY_EVILSVC",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Enum\\Root",
    "ts": "2022-06-18 04:26:40",
    "values": []
   },
@@ -1262,6 +1518,16 @@
    "values": []
   },
   {
+   "path": "ControlSet001\\Services\\Tcpip\\Parameters\\PersistentRoutes",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "10.9.0.0,255.255.0.0,192.168.1.254,1",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
    "path": "ControlSet001\\Services\\Tcpip\\Parameters",
    "ts": "2022-06-18 04:26:40",
    "values": [
@@ -1283,6 +1549,48 @@
   },
   {
    "path": "ControlSet001",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet002\\Services\\EvilSvc",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "ImagePath",
+     "type": "REG_EXPAND_SZ"
+    },
+    {
+     "name": "Start",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "Type",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet002\\Services\\OldSvc",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "ImagePath",
+     "type": "REG_EXPAND_SZ"
+    },
+    {
+     "name": "Start",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet002\\Services",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet002",
    "ts": "2022-06-18 04:26:40",
    "values": []
   },

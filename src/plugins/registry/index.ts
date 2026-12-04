@@ -21,6 +21,7 @@ import { SOFTWARE_BOOKMARKS } from './bookmarks/software';
 import { SOFTWARE_BOOKMARKS_2 } from './bookmarks/software2';
 import { NTUSER_BOOKMARKS_2 } from './bookmarks/ntuser2';
 import { SAM_BOOKMARKS } from './bookmarks/sam';
+import { NTUSER_PERSISTENCE, SOFTWARE_PERSISTENCE, SYSTEM_PERSISTENCE } from './bookmarks/persistence';
 
 const LOG_RE = /^(.*)\.(log|log1|log2)$/i;
 const SAV_RE = /^(.*)\.sav$/i;
@@ -32,9 +33,9 @@ const VIEW_LABELS: Record<string, string> = {
 };
 
 const BOOKMARKS_BY_KIND: Partial<Record<HiveKind, BookmarkDef[]>> = {
-  NTUSER: [...NTUSER_BOOKMARKS, ...NTUSER_BOOKMARKS_2],
-  SYSTEM: [...SYSTEM_BOOKMARKS, ...SYSTEM_BOOKMARKS_2],
-  SOFTWARE: [...SOFTWARE_BOOKMARKS, ...SOFTWARE_BOOKMARKS_2],
+  NTUSER: [...NTUSER_BOOKMARKS, ...NTUSER_BOOKMARKS_2, ...NTUSER_PERSISTENCE],
+  SYSTEM: [...SYSTEM_BOOKMARKS, ...SYSTEM_BOOKMARKS_2, ...SYSTEM_PERSISTENCE],
+  SOFTWARE: [...SOFTWARE_BOOKMARKS, ...SOFTWARE_BOOKMARKS_2, ...SOFTWARE_PERSISTENCE],
   SAM: SAM_BOOKMARKS,
 };
 

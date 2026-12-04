@@ -435,3 +435,7 @@ tr.clickable { cursor: pointer; }
 
 /* Hidden characters in evidence text (bidi overrides, zero-width, odd spaces) shown as markers. */
 .hidden-char { color: var(--warn); background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 3px; padding: 0 2px; font-family: var(--mono); font-size: 11px; }
+
+/* LNK tables: whole values, wrapped, never cut off */
+table.fullcells tbody td { overflow: visible; text-overflow: clip; max-width: none; }
+table.fullcells tbody td.wrapcell { white-space: normal; overflow-wrap: anywhere; min-width: 260px; max-width: 520px; }

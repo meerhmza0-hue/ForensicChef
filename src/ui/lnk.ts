@@ -30,6 +30,9 @@ type View = { kind: 'all' } | { kind: 'files' } | { kind: 'item'; id: number; su
 interface GRow { key: string; cells: Record<string, string>; open?: () => void; tone?: 'warn' }
 interface GTable { id: string; title: string; subtitle?: string; notes?: string[]; columns: Column[]; rows: GRow[] }
 
+/** Columns that hold paths or free text: shown in full, wrapped inside a wide cell. Other columns stay on one line, never cut. */
+const WRAP_COLS = new Set(['target', 'args', 'idpath', 'workdir', 'rel', 'icon', 'name', 'net', 'note', 'path', 'file', 'status', 'label', 'category']);
+
 const fmtInt = (n: number | bigint) => n.toLocaleString('en-US');
 const plural = (n: number, w: string) => `${fmtInt(n)} ${w}${n === 1 ? '' : 's'}`;
 const SOURCE_TEXT = { '.lnk': '.lnk file', Automatic: 'Automatic jump list', Custom: 'Custom jump list' } as const;
@@ -675,11 +678,12 @@ export class LnkApp {
         }
         for (const col of cols) {
           const v = r.cells[col.key] ?? '';
-          tr.append(h('td', { class: col.mono ? 'mono' : '', title: v.length > 60 ? v : undefined }, ...reveal(v)));
+          tr.append(h('td', { class: `${col.mono ? 'mono' : ''}${WRAP_COLS.has(col.key) ? ' wrapcell' : ''}` }, ...reveal(v)));
         }
         tbody.append(tr);
       }
-      wrap.append(h('table', {}, thead, tbody));
+      // Show every value in full: long paths wrap inside the cell instead of being cut with "…".
+      wrap.append(h('table', { class: 'fullcells' }, thead, tbody));
     }
     const section = wrap.parentElement;
     const count = section?.querySelector('.count');

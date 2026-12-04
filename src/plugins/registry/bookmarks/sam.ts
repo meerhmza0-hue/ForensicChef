@@ -26,6 +26,26 @@ function samTime(v: DataView, o: number): string {
   return filetimeToString(t);
 }
 
+/**
+ * Whether a hash entry in the V value holds a hash (never the hash itself).
+ * Entry = offset/length pair; the blob starts with PekID (2) and revision (2).
+ * Revision 1 (RC4, before Windows 10 1607): 4-byte header + 16-byte hash.
+ * Revision 2 (AES): 24-byte header (PekID, revision, data offset, salt) + encrypted hash.
+ * A blob that is only its header means no hash is stored.
+ */
+export function hashPresent(v: Uint8Array, entry: number): string {
+  if (v.length < entry + 8) return '';
+  const dv = new DataView(v.buffer, v.byteOffset, v.byteLength);
+  const off = dv.getUint32(entry, true) + 0xcc;
+  const len = dv.getUint32(entry + 4, true);
+  if (len === 0) return 'No';
+  if (len < 4 || off + len > v.length) return '';
+  const rev = dv.getUint16(off + 2, true);
+  if (rev === 1) return len >= 0x14 ? 'Yes' : 'No';
+  if (rev === 2) return len > 0x18 ? 'Yes' : 'No';
+  return '';
+}
+
 /** Read a string entry from the user's V value (offset/length table, data from 0xCC). */
 function vString(v: Uint8Array, entry: number): string {
   if (v.length < entry + 8) return '';
@@ -72,6 +92,8 @@ const users: BookmarkDef = {
           fullName: vString(v, 0x18),
           comment: vString(v, 0x24),
           created: created.get(rid) || '',
+          keyWrite: lastWrite(u),
+          password: hashPresent(v, 0xa8),
           lastLogin: samTime(fv, 0x08),
           pwdLastSet: samTime(fv, 0x18),
           expires: samTime(fv, 0x20),
@@ -89,7 +111,9 @@ const users: BookmarkDef = {
         { key: 'user', label: 'User name' },
         { key: 'fullName', label: 'Full name' },
         { key: 'comment', label: 'Comment' },
-        { key: 'created', label: 'Created (UTC)', mono: true },
+        { key: 'created', label: 'Created or last renamed (UTC)', mono: true },
+        { key: 'keyWrite', label: 'User key last write (UTC)', mono: true },
+        { key: 'password', label: 'Password set' },
         { key: 'lastLogin', label: 'Last login (UTC)', mono: true },
         { key: 'pwdLastSet', label: 'Password last set (UTC)', mono: true },
         { key: 'expires', label: 'Account expires', mono: true },
@@ -101,7 +125,9 @@ const users: BookmarkDef = {
       rows,
       [
         'Times come from the F value; names and comments from the V value.',
-        '"Created" is the last-write time of the Names\\<user> key, which is usually set when the account is made.',
+        '"Created or last renamed" is the last-write time of the Names\\<user> key. That key is named after the account, so renaming the account gives it a new key and this time becomes the rename time. A rename also updates the user key last write (Windows Registry Forensics, ch. 3); compare it with the ProfileList key in SOFTWARE.',
+        '"Password set" says only whether an NT password hash is stored (Yes / No); the hash itself is never read out.',
+        '"Password not required" means password length and complexity policy does not apply to the account. It does not mean the account has no password.',
         'Password hashes are not extracted.',
       ],
       path,

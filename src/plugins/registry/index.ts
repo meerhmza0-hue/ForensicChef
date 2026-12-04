@@ -23,6 +23,7 @@ import { NTUSER_BOOKMARKS_2 } from './bookmarks/ntuser2';
 import { SAM_BOOKMARKS } from './bookmarks/sam';
 import { NTUSER_PERSISTENCE, SOFTWARE_PERSISTENCE, SYSTEM_PERSISTENCE } from './bookmarks/persistence';
 import { NTUSER_ACTIVITY, SOFTWARE_ACTIVITY } from './bookmarks/activity';
+import { NTUSER_CHECKS, SAM_CHECKS, SOFTWARE_CHECKS, SYSTEM_CHECKS } from './bookmarks/checks';
 
 const LOG_RE = /^(.*)\.(log|log1|log2)$/i;
 const SAV_RE = /^(.*)\.sav$/i;
@@ -34,10 +35,10 @@ const VIEW_LABELS: Record<string, string> = {
 };
 
 const BOOKMARKS_BY_KIND: Partial<Record<HiveKind, BookmarkDef[]>> = {
-  NTUSER: [...NTUSER_BOOKMARKS, ...NTUSER_BOOKMARKS_2, ...NTUSER_PERSISTENCE, ...NTUSER_ACTIVITY],
-  SYSTEM: [...SYSTEM_BOOKMARKS, ...SYSTEM_BOOKMARKS_2, ...SYSTEM_PERSISTENCE],
-  SOFTWARE: [...SOFTWARE_BOOKMARKS, ...SOFTWARE_BOOKMARKS_2, ...SOFTWARE_PERSISTENCE, ...SOFTWARE_ACTIVITY],
-  SAM: SAM_BOOKMARKS,
+  NTUSER: [...NTUSER_BOOKMARKS, ...NTUSER_BOOKMARKS_2, ...NTUSER_PERSISTENCE, ...NTUSER_ACTIVITY, ...NTUSER_CHECKS],
+  SYSTEM: [...SYSTEM_BOOKMARKS, ...SYSTEM_BOOKMARKS_2, ...SYSTEM_PERSISTENCE, ...SYSTEM_CHECKS],
+  SOFTWARE: [...SOFTWARE_BOOKMARKS, ...SOFTWARE_BOOKMARKS_2, ...SOFTWARE_PERSISTENCE, ...SOFTWARE_ACTIVITY, ...SOFTWARE_CHECKS],
+  SAM: [...SAM_BOOKMARKS, ...SAM_CHECKS],
 };
 
 function dirOf(path: string): string {
@@ -65,10 +66,13 @@ function valueRow(v: RegValue): Row {
   if (!v.inline) details.push(['Data cell offset', hex32(v.dataOffset)]);
   if (v.dataNote) details.push(['Note', v.dataNote]);
   if (v.deleted) details.push(['State', 'Recovered from unallocated space']);
+  const slack = v.slack();
+  if (slack.length) details.push(['Slack', `${slack.length} bytes after the data in its cell (not part of the value; shown in the hex pane)`]);
   return {
     key: v.name,
     cells: { name: v.name || '(default)', type: typeName(v.type), data: dec.display, size: String(v.size) },
     bytes: data,
+    slack: slack.length ? slack : undefined,
     details,
     tone: v.deleted ? 'deleted' : v.dataNote ? 'warn' : undefined,
   };

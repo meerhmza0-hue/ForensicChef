@@ -1137,6 +1137,24 @@ var recentDocs = {
     );
   }
 };
+function userAssistSettingNotes(ctx) {
+  const notes = [];
+  const settings = ctx.hive.get(`${EXPLORER}\\UserAssist\\Settings`);
+  const pol = ctx.hive.get("Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer");
+  const val = (k, n) => {
+    const v = k?.value(n);
+    if (!v) return void 0;
+    const d = v.data();
+    return d.length >= 4 ? new DataView(d.buffer, d.byteOffset, 4).getUint32(0, true) : void 0;
+  };
+  const noLog = val(settings, "NoLog");
+  const noEnc = val(settings, "NoEncrypt");
+  const noInst = val(pol, "NoInstrumentation");
+  if (noLog !== void 0) notes.push(`UserAssist\\Settings NoLog = ${noLog}. When it is 1, UserAssist recording is turned off, so missing entries may be due to this setting rather than deletion (Ch. 4). Settings key last write (UTC) ${lastWrite(settings)}.`);
+  if (noEnc !== void 0) notes.push(`UserAssist\\Settings NoEncrypt = ${noEnc}. When it is 1, new entries are stored without ROT13, so their names will look scrambled here; the raw value name is in the tree (Ch. 4).`);
+  if (noInst !== void 0) notes.push(`Policies\\Explorer NoInstrumentation = ${noInst}. When it is 1, Windows does not remember programs run, paths followed or documents used (MS KB 292504, Ch. 4). Key last write (UTC) ${lastWrite(pol)}.`);
+  return notes;
+}
 var userAssist = {
   id: "ntuser.userassist",
   section: "Execution",
@@ -1194,7 +1212,8 @@ var userAssist = {
       rows,
       [
         "Value names are ROT13-decoded. Known folder GUIDs are shown as their usual paths.",
-        "Run count is the number exactly as stored. In the older 16-byte format (XP/Vista) the counter is commonly read as stored minus 5; that adjustment is not applied here."
+        "Run count is the number exactly as stored. In the older 16-byte format (XP/Vista) the counter is commonly read as stored minus 5; that adjustment is not applied here.",
+        ...userAssistSettingNotes(ctx)
       ],
       path
     );
@@ -1312,9 +1331,9 @@ function decodeMountedDevice(d) {
     return { kind: "GPT partition", detail: `Partition GUID ${guidAt(d, 8)}` };
   }
   if (d.length === 16) {
-    const ascii = String.fromCharCode(...d);
-    const m = /^(TrueCrypt|VeraCrypt)Volume([A-Z])$/.exec(ascii);
-    if (m) return { kind: `${m[1]} volume`, detail: `"${ascii}" (a ${m[1]} volume mounted as ${m[2]}:; where the container is stored is not recorded here)` };
+    const ascii2 = String.fromCharCode(...d);
+    const m = /^(TrueCrypt|VeraCrypt)Volume([A-Z])$/.exec(ascii2);
+    if (m) return { kind: `${m[1]} volume`, detail: `"${ascii2}" (a ${m[1]} volume mounted as ${m[2]}:; where the container is stored is not recorded here)` };
   }
   const s = regString(d);
   if (/^[\\_?#\w&.{}-]{6,}/.test(s) && /[#\\]/.test(s)) return { kind: "Device path", detail: s };
@@ -2404,6 +2423,7 @@ var osVersion = {
     const ubr = num(k, "UBR");
     if (ubr !== void 0) add("Update build revision (UBR)", String(ubr), "UBR");
     add("Build lab", str(k, "BuildLabEx") || str(k, "BuildLab"), "BuildLabEx");
+    add("Service pack (CSDVersion)", str(k, "CSDVersion"), "CSDVersion");
     const installDate = num(k, "InstallDate");
     if (installDate) add("Install date (UTC)", unixToString(installDate), "InstallDate");
     const it = k.value("InstallTime");
@@ -3658,6 +3678,123 @@ function vString(v, entry) {
   if (len === 0 || off + len > v.length) return "";
   return utf16(v.subarray(off, off + len));
 }
+function userRow(ctx, u, nameByRid, created) {
+  const rid = parseInt(u.name, 16);
+  const f = u.value("F")?.data() || new Uint8Array(0);
+  const v = u.value("V")?.data() || new Uint8Array(0);
+  const fv = new DataView(f.buffer, f.byteOffset, f.byteLength);
+  const flags = f.length >= 58 ? fv.getUint16(56, true) : 0;
+  const hint = u.value("UserPasswordHint");
+  return row(ctx, u, u.name, {
+    rid: String(rid),
+    user: vString(v, 12) || nameByRid.get(rid) || "",
+    fullName: vString(v, 24),
+    comment: vString(v, 36),
+    created: created.get(rid) || "",
+    keyWrite: lastWrite(u),
+    password: hashPresent(v, 168),
+    lastLogin: samTime(fv, 8),
+    pwdLastSet: samTime(fv, 24),
+    expires: samTime(fv, 32),
+    lastFailed: samTime(fv, 40),
+    logins: f.length >= 68 ? String(fv.getUint16(66, true)) : "",
+    failed: f.length >= 66 ? String(fv.getUint16(64, true)) : "",
+    flags: ACB_FLAGS.filter(([b]) => flags & b).map(([, n]) => n).join(", "),
+    hint: hint ? utf16z(hint.data()) : "",
+    state: ""
+  }, "F");
+}
+function readSid(d, o) {
+  if (o + 8 > d.length) return void 0;
+  const count = d[o + 1];
+  const len = 8 + count * 4;
+  if (d[o] !== 1 || count > 15 || o + len > d.length) return void 0;
+  let auth = 0;
+  for (let i = 2; i < 8; i++) auth = auth * 256 + d[o + i];
+  const dv2 = new DataView(d.buffer, d.byteOffset, d.byteLength);
+  const subs = [];
+  for (let i = 0; i < count; i++) subs.push(dv2.getUint32(o + 8 + i * 4, true));
+  return { sid: `S-1-${auth}${subs.map((x) => `-${x}`).join("")}`, len };
+}
+function parseAliasC(c) {
+  if (c.length < 52) return void 0;
+  const dv2 = new DataView(c.buffer, c.byteOffset, c.byteLength);
+  const u = (o) => dv2.getUint32(o, true);
+  const s = (o, l) => 52 + o + l <= c.length ? utf16(c.subarray(52 + o, 52 + o + l)) : "";
+  const members = [];
+  let p = 52 + u(40);
+  const end = Math.min(c.length, p + u(44));
+  for (let i = 0; i < u(48) && p < end; i++) {
+    const r = readSid(c, p);
+    if (!r) break;
+    members.push(r.sid);
+    p += r.len;
+  }
+  return { name: s(u(16), u(20)), comment: s(u(28), u(32)), members };
+}
+var groups = {
+  id: "sam.groups",
+  section: "Accounts",
+  group: "SAM",
+  label: "Group membership",
+  description: "Local groups (Builtin and Account aliases) and their members.",
+  run(ctx) {
+    const users2 = ctx.hive.get("SAM\\Domains\\Account\\Users\\Names");
+    const nameByRid = /* @__PURE__ */ new Map();
+    for (const n of users2?.subkeys() || []) {
+      const def = n.value("");
+      if (def) nameByRid.set(def.type >>> 0, n.name);
+    }
+    const av = ctx.hive.get("SAM\\Domains\\Account")?.value("V")?.data();
+    const machine = av && av.length >= 24 ? readSid(av, av.length - 24)?.sid : void 0;
+    const rows = [];
+    let found = false;
+    for (const [domain, path] of [["Builtin", "SAM\\Domains\\Builtin\\Aliases"], ["Account", "SAM\\Domains\\Account\\Aliases"]]) {
+      const k = ctx.hive.get(path);
+      if (!k) continue;
+      found = true;
+      for (const a of k.subkeys()) {
+        const c = a.value("C");
+        if (!c) continue;
+        const g = parseAliasC(c.data());
+        if (!g) continue;
+        const members = g.members.map((sid) => {
+          const n = machine && sid.startsWith(`${machine}-`) ? nameByRid.get(parseInt(sid.slice(machine.length + 1), 10)) : void 0;
+          return n ? `${n} (${sid})` : sid;
+        });
+        const r = row(ctx, a, `${a.offset}`, {
+          domain,
+          group: g.name,
+          rid: String(parseInt(a.name, 16)),
+          count: String(g.members.length),
+          members: members.join(", "),
+          comment: g.comment,
+          lastWrite: lastWrite(a)
+        }, "C");
+        if (g.name === "Administrators" && g.members.length > 1) r.tone = "warn";
+        rows.push(r);
+      }
+    }
+    if (!found) return notFound("Group membership", "SAM\\Domains\\Builtin\\Aliases");
+    return table(
+      "Group membership",
+      [
+        { key: "domain", label: "Domain" },
+        { key: "group", label: "Group" },
+        { key: "rid", label: "RID" },
+        { key: "count", label: "Members" },
+        { key: "members", label: "Member SIDs", mono: true },
+        { key: "comment", label: "Comment" },
+        { key: "lastWrite", label: "Group key last write (UTC)", mono: true }
+      ],
+      rows,
+      [
+        machine ? `Members are read from each group's C value. This computer's SID is ${machine}; its accounts are named from Users\\Names in this hive. Domain and well-known SIDs are shown as SIDs.` : "Members are read from each group's C value. The computer SID could not be read, so members are shown as SIDs only.",
+        "The group key last write is when the group last changed, for example when a member was added or removed."
+      ]
+    );
+  }
+};
 var users = {
   id: "sam.users",
   section: "Accounts",
@@ -3679,31 +3816,28 @@ var users = {
       }
     }
     const rows = [];
+    const live = /* @__PURE__ */ new Set();
     for (const u of k.subkeys()) {
       if (!/^[0-9A-F]{8}$/i.test(u.name)) continue;
-      const rid = parseInt(u.name, 16);
-      const f = u.value("F")?.data() || new Uint8Array(0);
-      const v = u.value("V")?.data() || new Uint8Array(0);
-      const fv = new DataView(f.buffer, f.byteOffset, f.byteLength);
-      const flags = f.length >= 58 ? fv.getUint16(56, true) : 0;
-      rows.push(
-        row(ctx, u, u.name, {
-          rid: String(rid),
-          user: vString(v, 12) || nameByRid.get(rid) || "",
-          fullName: vString(v, 24),
-          comment: vString(v, 36),
-          created: created.get(rid) || "",
-          keyWrite: lastWrite(u),
-          password: hashPresent(v, 168),
-          lastLogin: samTime(fv, 8),
-          pwdLastSet: samTime(fv, 24),
-          expires: samTime(fv, 32),
-          lastFailed: samTime(fv, 40),
-          logins: f.length >= 68 ? String(fv.getUint16(66, true)) : "",
-          failed: f.length >= 66 ? String(fv.getUint16(64, true)) : "",
-          flags: ACB_FLAGS.filter(([b]) => flags & b).map(([, n]) => n).join(", ")
-        }, "F")
-      );
+      live.add(parseInt(u.name, 16));
+      rows.push(userRow(ctx, u, nameByRid, created));
+    }
+    const scan = scanDeleted(ctx.hive);
+    const delNames = /* @__PURE__ */ new Map();
+    for (const d of scan.keys) {
+      const def = d.value("");
+      if (def && d.parentOffset === names?.offset) delNames.set(def.type >>> 0, d.name);
+    }
+    let deletedCount = 0;
+    for (const d of scan.keys) {
+      if (!/^[0-9A-F]{8}$/i.test(d.name) || !d.value("F") || !d.value("V")) continue;
+      const rid = parseInt(d.name, 16);
+      if (live.has(rid)) continue;
+      const r = userRow(ctx, d, new Map([...delNames, ...nameByRid]), created);
+      r.cells.state = "Deleted (recovered)";
+      r.tone = "deleted";
+      rows.push(r);
+      deletedCount++;
     }
     return table(
       "User accounts",
@@ -3721,7 +3855,9 @@ var users = {
         { key: "lastFailed", label: "Last failed login (UTC)", mono: true },
         { key: "logins", label: "Login count" },
         { key: "failed", label: "Failed count" },
-        { key: "flags", label: "Account flags" }
+        { key: "flags", label: "Account flags" },
+        { key: "hint", label: "Password hint" },
+        { key: "state", label: "State" }
       ],
       rows,
       [
@@ -3729,13 +3865,15 @@ var users = {
         '"Created or last renamed" is the last-write time of the Names\\<user> key. That key is named after the account, so renaming the account gives it a new key and this time becomes the rename time. A rename also updates the user key last write (Windows Registry Forensics, ch. 3); compare it with the ProfileList key in SOFTWARE.',
         '"Password set" says only whether an NT password hash is stored (Yes / No); the hash itself is never read out.',
         '"Password not required" means password length and complexity policy does not apply to the account. It does not mean the account has no password.',
-        "Password hashes are not extracted."
+        "Password hashes are not extracted.",
+        "Password hint is the UserPasswordHint value, typed by the user. People sometimes type the password itself here (Ch. 3).",
+        deletedCount ? `${deletedCount} deleted user key(s) were recovered from unallocated space and are marked "Deleted (recovered)". Their values may be partly overwritten; check them in Deleted entries.` : "No deleted user keys were recovered from unallocated space."
       ],
       path
     );
   }
 };
-var SAM_BOOKMARKS = [users];
+var SAM_BOOKMARKS = [users, groups];
 
 // src/plugins/registry/bookmarks/persistence.ts
 var NT2 = "Microsoft\\Windows NT\\CurrentVersion";
@@ -4168,6 +4306,338 @@ var SOFTWARE_PERSISTENCE = [appCompatSdb, appInit, winlogonNotify, shellExt, bho
 var SYSTEM_PERSISTENCE = [legacy, routes, servicesDiff];
 var NTUSER_PERSISTENCE = [userLoad];
 
+// src/plugins/registry/bookmarks/activity.ts
+var CV4 = "Software\\Microsoft\\Windows\\CurrentVersion";
+function ascii(d) {
+  let s = "";
+  for (const b of d) {
+    if (b === 0) break;
+    s += String.fromCharCode(b);
+  }
+  return s;
+}
+function pdfDateTz(s) {
+  const t = s.trim();
+  if (!/^D:\d{4}/.test(t)) return t ? "none" : void 0;
+  if (/^D:\d{4,14}Z/.test(t)) return "utc";
+  if (/^D:\d{4,14}[+-]\d{1,2}/.test(t)) return "offset";
+  return "none";
+}
+function text(k, name) {
+  const v = k?.value(name);
+  if (!v) return "";
+  if (v.type === 1 || v.type === 2) return str(k, name);
+  if (v.type === 3) {
+    const d = v.data();
+    return d.length >= 4 && d[1] === 0 && d[3] === 0 && d[0] !== 0 ? utf16z(d) : ascii(d);
+  }
+  return decodeValue(v.type, v.data()).display;
+}
+var adobe = {
+  id: "ntuser.adobe",
+  group: "NTUSER",
+  section: "Files and folders",
+  label: "Adobe Reader recent files",
+  description: "PDF files opened in Adobe Reader or Acrobat (cRecentFiles c1 to c100), with page count, size and sDate.",
+  run(ctx) {
+    const base = "Software\\Adobe";
+    const adobeKey = ctx.hive.get(base);
+    if (!adobeKey) return notFound("Adobe Reader recent files", base);
+    const rows = [];
+    for (const product of adobeKey.subkeys()) {
+      for (const ver of product.subkeys()) {
+        const rf = ver.subkey("AVGeneral")?.subkey("cRecentFiles");
+        if (!rf) continue;
+        const items = rf.subkeys().filter((c) => /^c\d+$/i.test(c.name));
+        items.sort((a, b) => parseInt(a.name.slice(1), 10) - parseInt(b.name.slice(1), 10));
+        for (const c of items) {
+          const sDate = text(c, "sDate");
+          const size = num(c, "uFileSize");
+          const pages = num(c, "uPageCount");
+          const r = row(ctx, c, `${c.offset}`, {
+            app: `${product.name} ${ver.name}`,
+            entry: c.name,
+            file: text(c, "tDIText") || text(c, "tFileName"),
+            fileName: text(c, "tFileName"),
+            pages: pages === void 0 ? "" : String(pages),
+            size: size === void 0 ? "" : String(size),
+            sDate,
+            lastWrite: lastWrite(c)
+          }, "sDate");
+          const tz = pdfDateTz(sDate);
+          if (tz) r.cellTz = { sDate: tz };
+          rows.push(r);
+        }
+      }
+    }
+    if (!rows.length) return notFound("Adobe Reader recent files", `${base}\\<product>\\<version>\\AVGeneral\\cRecentFiles`);
+    return table(
+      "Adobe Reader recent files",
+      [
+        col("app", "Product"),
+        col("entry", "Entry"),
+        col("file", "File (tDIText)", true),
+        col("fileName", "File name"),
+        col("pages", "Pages"),
+        col("size", "Size (bytes)"),
+        col("sDate", "sDate (as stored)", true),
+        col("lastWrite", "Key last write (UTC)", true)
+      ],
+      rows,
+      [
+        "c1 is the most recent file. When a file is opened the others are pushed down one place, so all the c keys usually share one last write time; use sDate for each file instead (Ch. 4, after Jason Hale).",
+        "sDate is a PDF date string (D:YYYYMMDDHHmmSS and an optional zone), shown exactly as stored. Its tag comes from its own text: a +/- offset is OFFSET, Z is UTC, nothing is NO TZ."
+      ]
+    );
+  }
+};
+function mruRows(ctx, k, source, names) {
+  return names.filter((n) => k.value(n)).map(
+    (n, i) => row(ctx, k, `${k.offset}:${n}`, { source, order: String(i + 1), name: n, entry: text(k, n), lastWrite: i === 0 ? lastWrite(k) : "" }, n)
+  );
+}
+var MRU_COLUMNS = [col("source", "List"), col("order", "Order"), col("name", "Value"), col("entry", "Entry", true), col("lastWrite", "Key last write (UTC, newest entry only)", true)];
+var MRU_NOTE = "Order 1 is the newest entry. The key last write is when that entry was added, so it is shown on that row only.";
+var applets = {
+  id: "ntuser.applets",
+  group: "NTUSER",
+  section: "Files and folders",
+  label: "Paint and WordPad recent files",
+  description: "Recent File List of the Paint and WordPad applets.",
+  run(ctx) {
+    const rows = [];
+    for (const app of ["Paint", "Wordpad"]) {
+      const k = ctx.hive.get(`${CV4}\\Applets\\${app}\\Recent File List`);
+      if (!k) continue;
+      const names = k.values().map((v) => v.name).filter((n) => /^File\d+$/i.test(n));
+      names.sort((a, b) => parseInt(a.slice(4), 10) - parseInt(b.slice(4), 10));
+      rows.push(...mruRows(ctx, k, app, names));
+    }
+    if (!rows.length) return notFound("Paint and WordPad recent files", `${CV4}\\Applets\\<Paint|Wordpad>\\Recent File List`);
+    return table("Paint and WordPad recent files", MRU_COLUMNS, rows, [`${MRU_NOTE} File1 is the newest (Ch. 4).`]);
+  }
+};
+var ACMRU = {
+  "5001": "Internet search",
+  "5603": "Files or folders search",
+  "5604": "Word or phrase in a file",
+  "5647": "Computers or people"
+};
+var acmru = {
+  id: "ntuser.acmru",
+  group: "NTUSER",
+  section: "Searches",
+  label: "XP Search Assistant (ACMru)",
+  description: "Terms searched for with the Windows XP Search Assistant.",
+  run(ctx) {
+    const path = "Software\\Microsoft\\Search Assistant\\ACMru";
+    const k = ctx.hive.get(path);
+    if (!k) return notFound("XP Search Assistant (ACMru)", path);
+    const rows = [];
+    for (const s of k.subkeys()) {
+      const names = s.values().map((v) => v.name).filter((n) => /^\d+$/.test(n)).sort();
+      rows.push(...mruRows(ctx, s, `${s.name} ${ACMRU[s.name] ? `(${ACMRU[s.name]})` : ""}`.trim(), names));
+    }
+    return table("XP Search Assistant (ACMru)", MRU_COLUMNS, rows, [`${MRU_NOTE} Value 000 is the newest (Ch. 4).`], path);
+  }
+};
+var vnc = {
+  id: "ntuser.vnc",
+  group: "NTUSER",
+  section: "Remote access",
+  label: "VNC viewer history",
+  description: "Hosts this user connected to with the RealVNC or ORL VNC viewer.",
+  run(ctx) {
+    const rows = [];
+    for (const [path, src] of [["Software\\RealVNC\\vncviewer\\MRU", "RealVNC"], ["Software\\ORL\\VNCviewer\\MRU", "ORL VNC"]]) {
+      const k = ctx.hive.get(path);
+      if (!k) continue;
+      for (const v of k.values()) {
+        rows.push(row(ctx, k, `${k.offset}:${v.name}`, { source: src, name: v.name, entry: text(k, v.name), lastWrite: lastWrite(k) }, v.name));
+      }
+    }
+    if (!rows.length) return notFound("VNC viewer history", "Software\\RealVNC\\vncviewer\\MRU, Software\\ORL\\VNCviewer\\MRU");
+    return table(
+      "VNC viewer history",
+      [col("source", "Viewer"), col("name", "Value"), col("entry", "Data (as stored)", true), col("lastWrite", "Key last write (UTC)", true)],
+      rows,
+      ['Each value is shown as stored, including any "Order" value. The key last write is when the list last changed, not when each host was used (Ch. 4).']
+    );
+  }
+};
+function officeAddinRows(ctx, prefixes) {
+  const rows = [];
+  for (const prefix of prefixes) {
+    const office = ctx.hive.get(`${prefix}Microsoft\\Office`);
+    for (const app of office?.subkeys() || []) {
+      const addins = app.subkey("Addins");
+      for (const a of addins?.subkeys() || []) {
+        const lb = num(a, "LoadBehavior");
+        rows.push(row(ctx, a, `${a.offset}`, {
+          app: app.name,
+          progId: a.name,
+          name: str(a, "FriendlyName"),
+          description: str(a, "Description"),
+          loadBehavior: lb === void 0 ? "" : String(lb),
+          manifest: str(a, "Manifest"),
+          lastWrite: lastWrite(a)
+        }, "LoadBehavior"));
+      }
+    }
+  }
+  return rows;
+}
+var ADDIN_COLUMNS = [
+  col("app", "Application"),
+  col("progId", "Add-in (ProgID)", true),
+  col("name", "Friendly name"),
+  col("description", "Description"),
+  col("loadBehavior", "LoadBehavior"),
+  col("manifest", "Manifest", true),
+  col("lastWrite", "Key last write (UTC)", true)
+];
+var ADDIN_NOTES = [
+  "Office loads these add-ins into Word, Excel, Outlook and the other apps. LoadBehavior is shown as stored; 3 means loaded at startup. An add-in is a way to run code each time an Office app starts.",
+  "The DLL for a COM add-in is found through its ProgID under Classes; for an add-in with a Manifest, the manifest path is shown."
+];
+var officeAddinsUser = {
+  id: "ntuser.officeaddins",
+  group: "NTUSER",
+  section: "Persistence",
+  label: "Office add-ins",
+  description: "Office add-ins registered for this user.",
+  run(ctx) {
+    const rows = officeAddinRows(ctx, ["Software\\", "Software\\Wow6432Node\\"]);
+    if (!rows.length) return notFound("Office add-ins", "Software\\Microsoft\\Office\\<app>\\Addins");
+    return table("Office add-ins (user)", ADDIN_COLUMNS, rows, ADDIN_NOTES);
+  }
+};
+var officeAddinsMachine = {
+  id: "software.officeaddins",
+  group: "SOFTWARE",
+  section: "Persistence",
+  label: "Office add-ins",
+  description: "Office add-ins registered for every user.",
+  run(ctx) {
+    const rows = officeAddinRows(ctx, ["", "WOW6432Node\\"]);
+    if (!rows.length) return notFound("Office add-ins", "Microsoft\\Office\\<app>\\Addins");
+    return table("Office add-ins (machine)", ADDIN_COLUMNS, rows, ADDIN_NOTES);
+  }
+};
+function splitAudioEntry(s) {
+  const bar = s.indexOf("|");
+  if (bar < 0) return { output: "", program: s, input: "" };
+  const rest = s.slice(bar + 1);
+  const b = rest.lastIndexOf("%b");
+  return { output: s.slice(0, bar), program: b >= 0 ? rest.slice(0, b) : rest, input: b >= 0 ? rest.slice(b + 2) : "" };
+}
+var audio = {
+  id: "ntuser.audio",
+  group: "NTUSER",
+  section: "Execution",
+  label: "Programs that used audio",
+  description: "Programs Windows registered with an audio device for this user (sound mixer settings).",
+  run(ctx) {
+    const path = "Software\\Microsoft\\Internet Explorer\\LowRegistry\\Audio\\PolicyConfig\\PropertyStore";
+    const k = ctx.hive.get(path);
+    if (!k) return notFound("Programs that used audio", path);
+    const rows = [];
+    for (const s of k.subkeys()) {
+      const raw = str(s, "");
+      const e = splitAudioEntry(raw);
+      rows.push(row(ctx, s, `${s.offset}`, { program: e.program, output: e.output, input: e.input, keyName: s.name, lastWrite: lastWrite(s) }, ""));
+    }
+    rows.sort((a, b) => a.cells.lastWrite.localeCompare(b.cells.lastWrite));
+    return table(
+      "Programs that used audio",
+      [col("program", "Program", true), col("output", "Output device", true), col("input", "Input device", true), col("keyName", "Key", true), col("lastWrite", "Key last write (UTC)", true)],
+      rows,
+      [
+        "Windows adds a program here when it first asks for the audio drivers, and the entry stays after the program is removed (Brian Baskin 2014, cited in Ch. 3). Paths use device names such as \\Device\\HarddiskVolume2 instead of drive letters, which can show a program run from a mounted or encrypted volume.",
+        'The value is split at "|" and "%b" into output device, program and input device, as described by Baskin; the stored text is in the tree. Sorted by key last write, oldest first.'
+      ],
+      path
+    );
+  }
+};
+var landesk = {
+  id: "software.landesk",
+  group: "SOFTWARE",
+  section: "Execution",
+  label: "LANDesk program log",
+  description: "Programs recorded by LANDesk software monitoring, with user, run count and first/last started.",
+  run(ctx) {
+    const rows = [];
+    let found = false;
+    const sub = "LANDesk\\ManagementSuite\\WinClient\\SoftwareMonitoring\\MonitorLog";
+    for (const prefix of ["", "WOW6432Node\\"]) {
+      const k = ctx.hive.get(`${prefix}${sub}`);
+      if (!k) continue;
+      found = true;
+      for (const p of k.subkeys()) {
+        const t = (n) => {
+          const v = p.value(n);
+          if (!v) return "";
+          const d = v.data();
+          return d.length >= 8 ? filetimeToString(filetimeFromBytes(d)) : decodeValue(v.type, d).display;
+        };
+        const runs = num(p, "Total Runs");
+        const dur = num(p, "Total Duration");
+        rows.push(row(ctx, p, `${p.offset}`, {
+          program: p.name,
+          user: str(p, "Current User"),
+          runs: runs === void 0 ? "" : String(runs),
+          duration: dur === void 0 ? "" : String(dur),
+          first: t("First Started"),
+          last: t("Last Started"),
+          lastWrite: lastWrite(p)
+        }, "Last Started"));
+      }
+    }
+    if (!found) return notFound("LANDesk program log", sub);
+    return table(
+      "LANDesk program log",
+      [
+        col("program", "Program (key name)", true),
+        col("user", "Current User"),
+        col("runs", "Total Runs"),
+        col("duration", "Total Duration (as stored)"),
+        col("first", "First Started (FILETIME, time zone not documented)", true),
+        col("last", "Last Started (FILETIME, time zone not documented)", true),
+        col("lastWrite", "Key last write (UTC)", true)
+      ],
+      rows,
+      [
+        'LANDesk records each program run, often for longer than ShimCache keeps it. "Current User" is the account that ran it most recently (Ch. 3).',
+        "First Started and Last Started are decoded as FILETIMEs and carry no time zone tag, because LANDesk does not document which clock it uses."
+      ],
+      sub
+    );
+  }
+};
+var networkCards = {
+  id: "software.networkcards",
+  group: "SOFTWARE",
+  section: "Network",
+  label: "Network cards",
+  description: "Network adapters listed under NetworkCards, with their interface GUID.",
+  run(ctx) {
+    const path = "Microsoft\\Windows NT\\CurrentVersion\\NetworkCards";
+    const k = ctx.hive.get(path);
+    if (!k) return notFound("Network cards", path);
+    const rows = k.subkeys().map((c) => row(ctx, c, `${c.offset}`, { index: c.name, description: str(c, "Description"), service: str(c, "ServiceName"), lastWrite: lastWrite(c) }, "Description"));
+    return table(
+      "Network cards",
+      [col("index", "Number"), col("description", "Description"), col("service", "ServiceName (interface GUID)", true), col("lastWrite", "Key last write (UTC)", true)],
+      rows,
+      ["ServiceName is the interface GUID; the same GUID names the adapter's key under Tcpip\\Parameters\\Interfaces in the SYSTEM hive (Network interfaces) (Ch. 3)."],
+      path
+    );
+  }
+};
+var NTUSER_ACTIVITY = [adobe, applets, acmru, vnc, officeAddinsUser, audio];
+var SOFTWARE_ACTIVITY = [landesk, networkCards, officeAddinsMachine];
+
 // src/plugins/registry/index.ts
 var LOG_RE = /^(.*)\.(log|log1|log2)$/i;
 var SAV_RE = /^(.*)\.sav$/i;
@@ -4177,9 +4647,9 @@ var VIEW_LABELS = {
   sav: "Setup backup (.SAV)"
 };
 var BOOKMARKS_BY_KIND = {
-  NTUSER: [...NTUSER_BOOKMARKS, ...NTUSER_BOOKMARKS_2, ...NTUSER_PERSISTENCE],
+  NTUSER: [...NTUSER_BOOKMARKS, ...NTUSER_BOOKMARKS_2, ...NTUSER_PERSISTENCE, ...NTUSER_ACTIVITY],
   SYSTEM: [...SYSTEM_BOOKMARKS, ...SYSTEM_BOOKMARKS_2, ...SYSTEM_PERSISTENCE],
-  SOFTWARE: [...SOFTWARE_BOOKMARKS, ...SOFTWARE_BOOKMARKS_2, ...SOFTWARE_PERSISTENCE],
+  SOFTWARE: [...SOFTWARE_BOOKMARKS, ...SOFTWARE_BOOKMARKS_2, ...SOFTWARE_PERSISTENCE, ...SOFTWARE_ACTIVITY],
   SAM: SAM_BOOKMARKS
 };
 function dirOf(path) {
@@ -4488,17 +4958,17 @@ var registryPlugin = {
       }
     }
     const groupKey = (f, base) => `${dirOf(f.path)}|${base.toLowerCase()}`;
-    const groups = /* @__PURE__ */ new Map();
+    const groups2 = /* @__PURE__ */ new Map();
     for (const h of hives2) {
       const sav = SAV_RE.exec(h.name);
       const key = groupKey(h, sav ? sav[1] : h.name);
-      const g = groups.get(key) || {};
+      const g = groups2.get(key) || {};
       if (sav) g.sav = h;
       else g.main = h;
-      groups.set(key, g);
+      groups2.set(key, g);
     }
     const claims = [];
-    for (const g of groups.values()) {
+    for (const g of groups2.values()) {
       const primary = g.main || g.sav;
       const related = logs.filter((l) => {
         const m = LOG_RE.exec(l.name);

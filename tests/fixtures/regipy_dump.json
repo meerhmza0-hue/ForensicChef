@@ -6,6 +6,115 @@
    "values": []
   },
   {
+   "path": "Software\\Adobe\\Acrobat Reader\\DC\\AVGeneral\\cRecentFiles\\c1",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "sDate",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "tDIText",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "tFileName",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "uFileSize",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "uPageCount",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Adobe\\Acrobat Reader\\DC\\AVGeneral\\cRecentFiles\\c10",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "sDate",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "tDIText",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Adobe\\Acrobat Reader\\DC\\AVGeneral\\cRecentFiles\\c2",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "sDate",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "tDIText",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Adobe\\Acrobat Reader\\DC\\AVGeneral\\cRecentFiles",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Adobe\\Acrobat Reader\\DC\\AVGeneral",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Adobe\\Acrobat Reader\\DC",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Adobe\\Acrobat Reader",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Adobe",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Internet Explorer\\LowRegistry\\Audio\\PolicyConfig\\PropertyStore\\4b799061_0",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Internet Explorer\\LowRegistry\\Audio\\PolicyConfig\\PropertyStore",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Internet Explorer\\LowRegistry\\Audio\\PolicyConfig",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Internet Explorer\\LowRegistry\\Audio",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Internet Explorer\\LowRegistry",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
    "path": "Software\\Microsoft\\Internet Explorer\\TypedURLs",
    "ts": "2022-06-18 04:26:40",
    "values": [
@@ -118,7 +227,55 @@
    "values": []
   },
   {
+   "path": "Software\\Microsoft\\Office\\Word\\Addins\\Evil.Connect",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "FriendlyName",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "LoadBehavior",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Office\\Word\\Addins",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Office\\Word",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
    "path": "Software\\Microsoft\\Office",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Search Assistant\\ACMru\\5603",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "000",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "001",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Search Assistant\\ACMru",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Search Assistant",
    "ts": "2022-06-18 04:26:40",
    "values": []
   },
@@ -153,6 +310,30 @@
   },
   {
    "path": "Software\\Microsoft\\Terminal Server Client",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Applets\\Paint\\Recent File List",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "File1",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "File2",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Applets\\Paint",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Applets",
    "ts": "2022-06-18 04:26:40",
    "values": []
   },
@@ -326,6 +507,16 @@
    ]
   },
   {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\UserAssist\\Settings",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "NoLog",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
    "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\UserAssist\\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\\Count",
    "ts": "2022-06-18 04:26:40",
    "values": [
@@ -361,6 +552,21 @@
   },
   {
    "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "NoInstrumentation",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Policies",
    "ts": "2022-06-18 04:26:40",
    "values": []
   },
@@ -424,6 +630,30 @@
    "values": []
   },
   {
+   "path": "Software\\RealVNC\\vncviewer\\MRU",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "00",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "Order",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "Software\\RealVNC\\vncviewer",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\RealVNC",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
    "path": "Software\\Sysinternals\\PsExec",
    "ts": "2022-06-18 04:26:40",
    "values": [
@@ -456,6 +686,10 @@
    "values": [
     {
      "name": "F",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "UserPasswordHint",
      "type": "REG_BINARY"
     },
     {
@@ -510,6 +744,41 @@
   },
   {
    "path": "SAM\\Domains\\Account",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "V",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "SAM\\Domains\\Builtin\\Aliases\\00000220",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "C",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "SAM\\Domains\\Builtin\\Aliases\\0000022B",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "C",
+     "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "SAM\\Domains\\Builtin\\Aliases",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "SAM\\Domains\\Builtin",
    "ts": "2022-06-18 04:26:40",
    "values": []
   },
@@ -597,6 +866,86 @@
   },
   {
    "path": "Classes",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "LANDesk\\ManagementSuite\\WinClient\\SoftwareMonitoring\\MonitorLog\\C:/Tools/nc.exe",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Current User",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "First Started",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "Last Started",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "Total Duration",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "Total Runs",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "LANDesk\\ManagementSuite\\WinClient\\SoftwareMonitoring\\MonitorLog",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "LANDesk\\ManagementSuite\\WinClient\\SoftwareMonitoring",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "LANDesk\\ManagementSuite\\WinClient",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "LANDesk\\ManagementSuite",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "LANDesk",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Office\\Excel\\Addins\\Machine.Addin",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "LoadBehavior",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "Manifest",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Office\\Excel\\Addins",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Office\\Excel",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Office",
    "ts": "2022-06-18 04:26:40",
    "values": []
   },
@@ -805,6 +1154,25 @@
   },
   {
    "path": "Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\NetworkCards\\7",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "Description",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "ServiceName",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "Microsoft\\Windows NT\\CurrentVersion\\NetworkCards",
    "ts": "2022-06-18 04:26:40",
    "values": []
   },
@@ -1052,6 +1420,10 @@
    "path": "Microsoft\\Windows NT\\CurrentVersion",
    "ts": "2022-06-18 04:26:40",
    "values": [
+    {
+     "name": "CSDVersion",
+     "type": "REG_SZ"
+    },
     {
      "name": "CurrentBuild",
      "type": "REG_SZ"

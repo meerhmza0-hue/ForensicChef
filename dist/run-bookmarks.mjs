@@ -341,21 +341,32 @@ var RegValue = class {
   }
 };
 var Hive = class {
+  /**
+   * @param wholeFile read hbins up to the end of the file instead of stopping
+   * where the header says the hive ends. Used only to look for leftover
+   * data past that point; the bytes are never changed.
+   */
+  constructor(bytes, wholeFile = false) {
+    this.wholeFile = wholeFile;
+    this.r = new ByteReader(bytes);
+    this.base = parseBaseBlock(this.r);
+    if (!this.base.signatureOk) throw new Error('Not a registry hive (missing "regf" signature)');
+  }
   r;
   base;
   warnings = [];
   keyCache = /* @__PURE__ */ new Map();
   valueCache = /* @__PURE__ */ new Map();
-  constructor(bytes) {
-    this.r = new ByteReader(bytes);
-    this.base = parseBaseBlock(this.r);
-    if (!this.base.signatureOk) throw new Error('Not a registry hive (missing "regf" signature)');
-  }
   warn(msg) {
     if (this.warnings.length < 500) this.warnings.push(msg);
   }
+  /** End of the hive bins the header declares (the live hive). */
+  get declaredEnd() {
+    return Math.min(this.r.length, BASE_BLOCK_SIZE + this.base.hbinsSize);
+  }
   /** End of hive bins data in the file. */
   get dataEnd() {
+    if (this.wholeFile) return this.r.length;
     return Math.min(this.r.length, BASE_BLOCK_SIZE + this.base.hbinsSize);
   }
   cell(rel) {
@@ -1294,6 +1305,11 @@ function decodeMountedDevice(d) {
   if (d.length === 24 && String.fromCharCode(...d.subarray(0, 8)) === "DMIO:ID:") {
     return { kind: "GPT partition", detail: `Partition GUID ${guidAt(d, 8)}` };
   }
+  if (d.length === 16) {
+    const ascii = String.fromCharCode(...d);
+    const m = /^(TrueCrypt|VeraCrypt)Volume([A-Z])$/.exec(ascii);
+    if (m) return { kind: `${m[1]} volume`, detail: `"${ascii}" (a ${m[1]} volume mounted as ${m[2]}:; where the container is stored is not recorded here)` };
+  }
   const s = regString(d);
   if (/^[\\_?#\w&.{}-]{6,}/.test(s) && /[#\\]/.test(s)) return { kind: "Device path", detail: s };
   return { kind: "Binary", detail: hex(d, 32) };
@@ -1302,15 +1318,22 @@ function mountedMap(ctx) {
   const map = /* @__PURE__ */ new Map();
   const md = ctx.hive.get("MountedDevices");
   if (!md) return map;
+  const add = (k, name) => map.set(k, [...map.get(k) || [], name]);
   for (const v of md.values()) {
     const s = regString(v.data());
-    const m = /USBSTOR#[^#]+#([^#]+)#/i.exec(s);
-    if (!m) continue;
-    const serial = m[1].toUpperCase();
     const name = v.name.replace(/^\\DosDevices\\/i, "").replace(/^\\\?\?\\/, "");
-    map.set(serial, [...map.get(serial) || [], name]);
+    const m = /USBSTOR#[^#]+#([^#]+)#/i.exec(s);
+    if (m) add(`serial:${m[1].toUpperCase()}`, name);
+    const p = /STORAGE#RemovableMedia#(.+?)&RM#/i.exec(s);
+    if (p) add(`pip:${p[1].toUpperCase()}`, name);
   }
   return map;
+}
+function noArrivalNote(rows, what) {
+  if (!rows.length || rows.some((r) => r.cells.lastArrival || r.cells.lastRemoval)) return [];
+  return [
+    `No device here has the last-connected or last-removed properties (0066 / 0067), which Windows 8 and later write, so those columns are empty. On older systems Windows Registry Forensics (ch. 3, citing Rob Lee's tests) uses key last-write times instead: on Windows 7 the USBSTOR device key, on Vista the Enum\\USB device key, as an approximate last connection. The ${what} key last write is in its own column.`
+  ];
 }
 var usbstor = {
   id: "system.usbstor",
@@ -1333,6 +1356,8 @@ var usbstor = {
       }
       for (const dev of cls.subkeys()) {
         const t = deviceTimes(dev);
+        const pip = str(dev, "ParentIdPrefix");
+        const mountedAs = [...mounted.get(`serial:${dev.name.toUpperCase()}`) || [], ...pip ? mounted.get(`pip:${pip.toUpperCase()}`) || [] : []];
         rows.push(
           row(ctx, dev, `${dev.offset}`, {
             vendor: parts.ven || "",
@@ -1340,7 +1365,8 @@ var usbstor = {
             revision: parts.rev || "",
             serial: dev.name,
             friendly: str(dev, "FriendlyName"),
-            mounted: (mounted.get(dev.name.toUpperCase()) || []).join(", "),
+            pip,
+            mounted: mountedAs.join(", "),
             firstInstall: t.firstInstall,
             lastArrival: t.lastArrival,
             lastRemoval: t.lastRemoval,
@@ -1357,6 +1383,7 @@ var usbstor = {
         { key: "revision", label: "Rev" },
         { key: "serial", label: "Serial", mono: true },
         { key: "friendly", label: "Friendly name" },
+        { key: "pip", label: "ParentIdPrefix", mono: true },
         { key: "mounted", label: "Mounted as" },
         { key: "firstInstall", label: "First install (UTC)", mono: true },
         { key: "lastArrival", label: "Last connected (UTC)", mono: true },
@@ -1367,7 +1394,9 @@ var usbstor = {
       [
         `Control set: ${ccs} (from Select\\Current).`,
         'A serial whose second character is "&" was made up by Windows because the device reported none.',
-        "Times come from device properties 0064 (first install), 0066 (last arrival) and 0067 (last removal)."
+        "Times come from device properties 0064 (first install), 0066 (last arrival) and 0067 (last removal).",
+        '"Mounted as" matches MountedDevices by serial, or by ParentIdPrefix for thumb drives. A drive letter is reused by the next device, so it shows only the last device mounted there.',
+        ...noArrivalNote(rows, "USBSTOR device")
       ],
       path
     );
@@ -1423,7 +1452,7 @@ var usb = {
         { key: "lastWrite", label: "Key last write (UTC)", mono: true }
       ],
       rows,
-      [`Control set: ${ccs}.`],
+      [`Control set: ${ccs}.`, ...noArrivalNote(rows, "Enum\\USB device")],
       path
     );
   }
@@ -1911,7 +1940,7 @@ var sourceOs = {
         col("lastWrite", "Key last write (UTC)", true)
       ],
       rows,
-      rows.length ? ["The date in the key name is when the upgrade happened, in the local time of the system."] : ["No Source OS keys: no feature upgrade recorded in this hive."],
+      rows.length ? ["The date in the key name is shown as Windows wrote it. Its time zone is not documented, so it carries no time label."] : ["No Source OS keys: no feature upgrade recorded in this hive."],
       "Setup"
     );
   }
@@ -2141,7 +2170,7 @@ var deviceClasses = {
       "Device classes",
       [col("kind", "Interface class"), col("device", "Device", true), col("instance", "Device instance", true), col("lastWrite", "Key last write (UTC)", true)],
       rows,
-      [`Control set: ${ccs}. Only storage, portable, USB and Bluetooth interface classes are listed; every class is in the tree. Last write often reflects the first time the device was connected.`],
+      [`Control set: ${ccs}. Only storage, portable, USB and Bluetooth interface classes are listed; every class is in the tree. For disk and volume interfaces, the key last write is the first time the device was connected during the most recent boot session, not the first time ever (Windows Registry Forensics, ch. 3, citing Rob Lee's tests).`],
       path
     );
   }
@@ -3141,9 +3170,23 @@ var typedUrls = {
     const vals = k.values().filter((v) => /^url\d+$/i.test(v.name)).sort((a, b) => Number(a.name.slice(3)) - Number(b.name.slice(3)));
     const rows = vals.map((v) => {
       const t = times?.value(v.name)?.data();
-      return row(ctx, k, v.name, { value: v.name, url: str(k, v.name), typed: t && t.length >= 8 ? filetimeToString(filetimeFromBytes(t)) : "" }, v.name);
+      return row(ctx, k, v.name, {
+        value: v.name,
+        url: str(k, v.name),
+        typed: t && t.length >= 8 ? filetimeToString(filetimeFromBytes(t)) : "",
+        lastWrite: v.name.toLowerCase() === "url1" ? lastWrite(k) : ""
+      }, v.name);
     });
-    return table("TypedURLs", [col("value", "Value"), col("url", "URL / path", true), col("typed", "Typed (UTC)", true)], rows, ["url1 is the most recent. Times come from TypedURLsTime (Windows 8 and later)."], path);
+    return table(
+      "TypedURLs",
+      [col("value", "Value"), col("url", "URL / path", true), col("typed", "Typed (UTC)", true), col("lastWrite", "Key last write (UTC)", true)],
+      rows,
+      [
+        'url1 is the most recent. "Typed" comes from TypedURLsTime (Windows 8 and later).',
+        "The key last write is shown on url1 only: when nothing else changed the key, it is when url1 was typed (Windows Registry Forensics, ch. 4). Some malware also writes to this key."
+      ],
+      path
+    );
   }
 };
 function exeAndPidl(d) {
@@ -3589,6 +3632,18 @@ function samTime(v, o) {
   if (t === 0n || t === NEVER) return "Never";
   return filetimeToString(t);
 }
+function hashPresent(v, entry) {
+  if (v.length < entry + 8) return "";
+  const dv2 = new DataView(v.buffer, v.byteOffset, v.byteLength);
+  const off = dv2.getUint32(entry, true) + 204;
+  const len = dv2.getUint32(entry + 4, true);
+  if (len === 0) return "No";
+  if (len < 4 || off + len > v.length) return "";
+  const rev = dv2.getUint16(off + 2, true);
+  if (rev === 1) return len >= 20 ? "Yes" : "No";
+  if (rev === 2) return len > 24 ? "Yes" : "No";
+  return "";
+}
 function vString(v, entry) {
   if (v.length < entry + 8) return "";
   const dv2 = new DataView(v.buffer, v.byteOffset, v.byteLength);
@@ -3632,6 +3687,8 @@ var users = {
           fullName: vString(v, 24),
           comment: vString(v, 36),
           created: created.get(rid) || "",
+          keyWrite: lastWrite(u),
+          password: hashPresent(v, 168),
           lastLogin: samTime(fv, 8),
           pwdLastSet: samTime(fv, 24),
           expires: samTime(fv, 32),
@@ -3649,7 +3706,9 @@ var users = {
         { key: "user", label: "User name" },
         { key: "fullName", label: "Full name" },
         { key: "comment", label: "Comment" },
-        { key: "created", label: "Created (UTC)", mono: true },
+        { key: "created", label: "Created or last renamed (UTC)", mono: true },
+        { key: "keyWrite", label: "User key last write (UTC)", mono: true },
+        { key: "password", label: "Password set" },
         { key: "lastLogin", label: "Last login (UTC)", mono: true },
         { key: "pwdLastSet", label: "Password last set (UTC)", mono: true },
         { key: "expires", label: "Account expires", mono: true },
@@ -3661,7 +3720,9 @@ var users = {
       rows,
       [
         "Times come from the F value; names and comments from the V value.",
-        '"Created" is the last-write time of the Names\\<user> key, which is usually set when the account is made.',
+        '"Created or last renamed" is the last-write time of the Names\\<user> key. That key is named after the account, so renaming the account gives it a new key and this time becomes the rename time. A rename also updates the user key last write (Windows Registry Forensics, ch. 3); compare it with the ProfileList key in SOFTWARE.',
+        '"Password set" says only whether an NT password hash is stored (Yes / No); the hash itself is never read out.',
+        '"Password not required" means password length and complexity policy does not apply to the account. It does not mean the account has no password.',
         "Password hashes are not extracted."
       ],
       path
@@ -3884,8 +3945,11 @@ var RegistryArtifact = class {
       run: () => d.run({ hive: this.hive, artifactId: this.id, nodeId: (k) => this.keyNodeId(k) })
     }));
   }
-  search(query, limit) {
+  search(query, limit, scope = "all") {
     const q = query.toLowerCase();
+    const keys = scope === "all" || scope === "keys";
+    const names = scope === "all" || scope === "names";
+    const data = scope === "all" || scope === "data";
     const hits = [];
     const stack = [this.hive.root()];
     const seen = /* @__PURE__ */ new Set();
@@ -3894,14 +3958,14 @@ var RegistryArtifact = class {
       if (seen.has(k.offset)) continue;
       seen.add(k.offset);
       const nodeId = this.keyNodeId(k);
-      if (k.name.toLowerCase().includes(q)) hits.push({ goto: { artifactId: this.id, nodeId }, where: k.path || "(root)", match: "Key name" });
-      for (const v of k.values()) {
+      if (keys && k.name.toLowerCase().includes(q)) hits.push({ goto: { artifactId: this.id, nodeId }, where: k.path || "(root)", match: "Key name" });
+      for (const v of names || data ? k.values() : []) {
         if (hits.length >= limit) break;
-        if (v.name.toLowerCase().includes(q)) {
+        if (names && v.name.toLowerCase().includes(q)) {
           hits.push({ goto: { artifactId: this.id, nodeId, rowKey: v.name }, where: `${k.path}\\${v.name || "(default)"}`, match: "Value name" });
           continue;
         }
-        if (v.size > 0 && v.size < 65536 && (v.type === 1 || v.type === 2 || v.type === 7)) {
+        if (data && v.size > 0 && v.size < 65536 && (v.type === 1 || v.type === 2 || v.type === 7)) {
           const d = decodeValue(v.type, v.data()).full;
           if (d.toLowerCase().includes(q)) {
             hits.push({ goto: { artifactId: this.id, nodeId, rowKey: v.name }, where: `${k.path}\\${v.name || "(default)"}`, match: d.length > 120 ? d.slice(0, 120) + "\u2026" : d });
@@ -4122,6 +4186,99 @@ var K = new Uint32Array([
   3204031479,
   3329325298
 ]);
+var Sha256 = class {
+  h = new Uint32Array([1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]);
+  w = new Uint32Array(64);
+  buf = new Uint8Array(64);
+  bufLen = 0;
+  total = 0;
+  update(data) {
+    let i = 0;
+    this.total += data.length;
+    if (this.bufLen) {
+      const take = Math.min(64 - this.bufLen, data.length);
+      this.buf.set(data.subarray(0, take), this.bufLen);
+      this.bufLen += take;
+      i = take;
+      if (this.bufLen < 64) return this;
+      this.block(this.buf, 0);
+      this.bufLen = 0;
+    }
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    for (; i + 64 <= data.length; i += 64) this.blockView(view, i);
+    if (i < data.length) {
+      this.buf.set(data.subarray(i), 0);
+      this.bufLen = data.length - i;
+    }
+    return this;
+  }
+  digest() {
+    const tail = new Uint8Array(this.bufLen >= 56 ? 128 : 64);
+    tail.set(this.buf.subarray(0, this.bufLen));
+    tail[this.bufLen] = 128;
+    const bits = BigInt(this.total) * 8n;
+    const tv = new DataView(tail.buffer);
+    tv.setUint32(tail.length - 8, Number(bits >> 32n), false);
+    tv.setUint32(tail.length - 4, Number(bits & 0xffffffffn), false);
+    this.block(tail, 0);
+    if (tail.length === 128) this.block(tail, 64);
+    const out2 = new Uint8Array(32);
+    const ov = new DataView(out2.buffer);
+    for (let k = 0; k < 8; k++) ov.setUint32(k * 4, this.h[k], false);
+    return out2;
+  }
+  hex() {
+    return toHex(this.digest());
+  }
+  block(src, off) {
+    this.blockView(new DataView(src.buffer, src.byteOffset, src.byteLength), off);
+  }
+  blockView(v, off) {
+    const w = this.w;
+    const h = this.h;
+    for (let i = 0; i < 16; i++) w[i] = v.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const a2 = w[i - 15], b2 = w[i - 2];
+      const s0 = (a2 >>> 7 | a2 << 25) ^ (a2 >>> 18 | a2 << 14) ^ a2 >>> 3;
+      const s1 = (b2 >>> 17 | b2 << 15) ^ (b2 >>> 19 | b2 << 13) ^ b2 >>> 10;
+      w[i] = w[i - 16] + s0 + w[i - 7] + s1 | 0;
+    }
+    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = (e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7);
+      const ch = e & f ^ ~e & g;
+      const t1 = hh + S1 + ch + K[i] + w[i] | 0;
+      const S0 = (a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10);
+      const maj = a & b ^ a & c ^ b & c;
+      const t2 = S0 + maj | 0;
+      hh = g;
+      g = f;
+      f = e;
+      e = d + t1 | 0;
+      d = c;
+      c = b;
+      b = a;
+      a = t1 + t2 | 0;
+    }
+    h[0] += a;
+    h[1] += b;
+    h[2] += c;
+    h[3] += d;
+    h[4] += e;
+    h[5] += f;
+    h[6] += g;
+    h[7] += hh;
+  }
+};
+var SLICE = 16 * 1024 * 1024;
+async function sha256File(file, onProgress) {
+  const s = new Sha256();
+  for (let o = 0; o < file.size; o += SLICE) {
+    s.update(await file.readRange(o, Math.min(SLICE, file.size - o)));
+    await onProgress?.(Math.min(1, (o + SLICE) / Math.max(1, file.size)));
+  }
+  return s.hex();
+}
 function sha256(data) {
   const h = new Uint32Array([
     1779033703,
@@ -4203,12 +4360,16 @@ function fromBytes(name, bytes, path = name) {
     },
     async read() {
       return bytes.slice();
+    },
+    async readRange(offset, length) {
+      return bytes.slice(offset, offset + length);
     }
   };
 }
 var idCounter = 0;
 var context = {
   hash: sha256Hex,
+  hashFile: (f, p) => sha256File(f, p),
   newId(prefix) {
     idCounter += 1;
     return `${prefix}-${idCounter}`;
@@ -4240,7 +4401,10 @@ async function loadEvidence(plugins, files2, onProgress) {
       const art = await plugin.open(c, ctx);
       onProgress?.(`Verifying SHA-256 of ${c.primary.path}\u2026`, 0.97);
       await nextFrame();
-      await verifySources(art);
+      await verifySources(art, onProgress ? async (name, f) => {
+        onProgress(`Verifying SHA-256 of ${name}\u2026`, 0.97 + 0.03 * f);
+        await nextFrame();
+      } : void 0);
       opened.push(art);
     } catch (e) {
       errors.push({ file: c.primary, message: e instanceof Error ? e.message : String(e) });
@@ -4248,10 +4412,10 @@ async function loadEvidence(plugins, files2, onProgress) {
   }
   return { opened, skipped: remaining, errors };
 }
-async function verifySources(art) {
+var BIG_FILE = 64 * 1024 * 1024;
+async function verifySources(art, progress) {
   for (const s of art.sources) {
-    const fresh = await s.file.read();
-    s.sha256AtCheck = await sha256Hex(fresh);
+    s.sha256AtCheck = s.file.size > BIG_FILE ? await sha256File(s.file, (f) => progress?.(s.file.name, f)) : await sha256Hex(await s.file.read());
     s.unchanged = s.sha256AtCheck === s.sha256AtLoad;
   }
 }

@@ -7,13 +7,6 @@ import type { ToolCard } from '../core/plugin';
  */
 export const UPCOMING: ToolCard[] = [
   {
-    title: 'Amcache',
-    summary: 'Programs, files and drivers recorded in Amcache.hve, with hashes and first-seen times.',
-    icon: ['M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z', 'M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6', 'M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3'],
-    tone: 'amber',
-    accepts: ['Amcache.hve'],
-  },
-  {
     title: 'Prefetch',
     summary: 'Run counts, last run times and files loaded, from .pf files.',
     icon: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 7v5l3 3'],
@@ -33,13 +26,6 @@ export const UPCOMING: ToolCard[] = [
     icon: ['M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1', 'M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'],
     tone: 'red',
     accepts: ['*.lnk', '*.automaticDestinations-ms'],
-  },
-  {
-    title: '$MFT',
-    summary: 'File records, timestamps and deleted entries from the NTFS master file table.',
-    icon: ['M14 3H6v18h12V7z', 'M14 3v4h4', 'M9 13h6', 'M9 17h6'],
-    tone: 'gray',
-    accepts: ['$MFT'],
   },
   {
     title: 'Recycle Bin',

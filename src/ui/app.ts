@@ -1,10 +1,11 @@
 import type { ArtifactPlugin, Bookmark, EvidenceFile, GotoRef, OpenedArtifact, ResultTable, Row, TreeNode } from '../core/plugin';
 import { fromFile, loadEvidence } from '../core/loader';
-import { clear, h, icon, pathIcon, showProgress } from './dom';
+import { clear, h, icon, pathIcon, reveal, showProgress } from './dom';
 import { brandLink, networkBlocked } from './chrome';
 import { themeToggle } from './theme';
 import { hasValues, PROPERTY_COLUMN, splitTz, tablesZones, tzBanner, tzChip, tzLabel } from './tz';
 import { hexDump } from './hexdump';
+import { compileFilters, filterBar, noFilters, type Filters } from './filters';
 
 const MAX_ROWS = 5000;
 const CATEGORIES = ['SAM', 'SOFTWARE', 'SYSTEM', 'NTUSER', 'Other'];
@@ -34,7 +35,8 @@ export class App {
   private current: { kind: ViewKind; art?: OpenedArtifact; table?: ResultTable; key?: string } = { kind: 'welcome' };
   private selectedRowKey?: string;
   private sort: { key: string; dir: 1 | -1 } | null = null;
-  private filter = '';
+  private filters: Filters = noFilters();
+  private findScope: 'all' | 'keys' | 'names' | 'data' = 'all';
   private hiddenCats = new Set<string>();
   /** Hive sections the examiner has opened. All start closed. */
   private openArts = new Set<string>();
@@ -86,11 +88,15 @@ export class App {
     this.fileInput.addEventListener('change', () => this.openFileList(this.fileInput.files, false));
     this.folderInput.addEventListener('change', () => this.openFileList(this.folderInput.files, true));
 
-    const searchInput = h('input', { type: 'search', placeholder: 'key, value or data', id: 'find', autocomplete: 'off' });
+    const searchInput = h('input', { type: 'search', placeholder: 'Search hives. Enter', id: 'find', autocomplete: 'off' });
+    const scopeSel = h('select', { class: 'find-scope', 'aria-label': 'Search in' },
+      ([['all', 'All'], ['keys', 'Key names'], ['names', 'Value names'], ['data', 'Value data']] as const).map(([v, l]) => h('option', { value: v }, l)));
+    scopeSel.addEventListener('change', () => { this.findScope = scopeSel.value as typeof this.findScope; });
     const searchForm = h(
       'form',
       { class: 'find', role: 'search', onsubmit: (e: Event) => { e.preventDefault(); this.runSearch(searchInput.value); } },
       h('label', { for: 'find' }, icon('search'), h('span', { class: 'sr' }, 'Find')),
+      scopeSel,
       searchInput,
     );
 
@@ -335,7 +341,7 @@ export class App {
       row.append(h('span', { class: 'tw-space' }));
     }
     row.append(
-      h('button', { type: 'button', class: 'label', title: node.hint ? `Last write ${node.hint} UTC` : node.label, onclick: () => this.showNode(art, node.id) }, node.label),
+      h('button', { type: 'button', class: 'label', title: node.hint ? `Last write ${node.hint} UTC` : node.label, onclick: () => this.showNode(art, node.id) }, reveal(node.label)),
     );
     li.append(row);
     map.set(node.id, entry);
@@ -377,7 +383,7 @@ export class App {
     this.current = { kind, art, table, key };
     this.selectedRowKey = rowKey;
     this.sort = null;
-    this.filter = '';
+    this.filters = noFilters();
     this.renderContent();
     this.renderStatus();
     this.highlight();
@@ -447,14 +453,14 @@ export class App {
     const rows: Row[] = [];
     let i = 0;
     for (const art of this.visibleArtifacts()) {
-      for (const hit of art.search(q, 500)) {
+      for (const hit of art.search(q, 500, this.findScope)) {
         rows.push({ key: String(i++), cells: { hive: art.title, where: hit.where, match: hit.match }, goto: hit.goto });
       }
     }
     this.show('search', undefined, {
-      title: `Search: "${q}"`,
+      title: `Search: "${q}"${this.findScope === 'all' ? '' : ` in ${{ keys: 'key names', names: 'value names', data: 'value data' }[this.findScope]}`}`,
       subtitle: `${rows.length} result${rows.length === 1 ? '' : 's'}${rows.length >= 500 ? ' (first 500 per hive)' : ''}`,
-      notes: ['Searches key names, value names and string data in the hive types switched on. Click a result to open it in the tree.'],
+      notes: [`Searches ${{ all: 'key names, value names and string data', keys: 'key names', names: 'value names', data: 'string value data' }[this.findScope]} in the hive types switched on. Click a result to open it in the tree.`],
       columns: [
         { key: 'hive', label: 'Hive' },
         { key: 'where', label: 'Location', mono: true },
@@ -488,10 +494,8 @@ export class App {
 
   private visibleRows(t: ResultTable): Row[] {
     let rows = t.rows;
-    if (this.filter) {
-      const f = this.filter.toLowerCase();
-      rows = rows.filter((r) => Object.values(r.cells).some((v) => v.toLowerCase().includes(f)));
-    }
+    const test = compileFilters(this.filters);
+    if (test) rows = rows.filter((r) => test((k) => r.cells[k] ?? '', () => Object.values(r.cells).join('\u0001')));
     if (this.sort) {
       const { key, dir } = this.sort;
       rows = rows.slice().sort((a, b) => dir * (a.cells[key] || '').localeCompare(b.cells[key] || '', undefined, { numeric: true }));
@@ -511,18 +515,18 @@ export class App {
       'div',
       { class: 'pathbar' },
       h('h1', {}, t.title),
-      t.subtitle ? h('div', { class: 'sub' }, t.subtitle) : null,
+      t.subtitle ? h('div', { class: 'sub' }, reveal(t.subtitle)) : null,
     );
     const notes = t.notes?.length ? h('ul', { class: 'notes' }, t.notes.map((n) => h('li', {}, n))) : null;
-    const filterInput = h('input', { type: 'search', class: 'filter', placeholder: 'Filter rows', 'aria-label': 'Filter rows', value: this.filter });
-    filterInput.addEventListener('input', () => {
-      this.filter = filterInput.value;
-      this.renderTableOnly();
-    });
     const zones = tablesZones(t);
     if (this.current.kind === 'node') zones.add('utc'); // key last write in the path bar
     const banner = tzBanner(zones);
-    const tools = h('div', { class: 'tools' }, filterInput, h('span', { class: 'count' }, this.countText(rows.length, t.rows.length)));
+    const tools = filterBar({
+      columns: t.columns.map((c) => ({ key: c.key, label: splitTz(c.label).text })),
+      filters: this.filters,
+      onApply: (f) => { this.filters = f; this.renderContent(); },
+      extra: [h('span', { class: 'count' }, this.countText(rows.length, t.rows.length))],
+    });
 
     const tableWrap = h('div', { class: 'table-wrap' }, this.renderTable(t, rows));
     const details = h('div', { class: 'details' });
@@ -589,11 +593,11 @@ export class App {
         const v = r.cells[c.key] ?? '';
         if (c.key === PROPERTY_COLUMN) {
           const p = splitTz(v);
-          tr.append(h('td', {}, p.text, p.tz ? tzChip(p.tz) : null));
+          tr.append(h('td', {}, reveal(p.text), p.tz ? tzChip(p.tz) : null));
           continue;
         }
         const ctz = v ? r.cellTz?.[c.key] : undefined;
-        tr.append(h('td', { class: c.mono ? 'mono' : '', title: v.length > 60 ? v : undefined }, v, ctz ? tzChip(ctz) : null));
+        tr.append(h('td', { class: c.mono ? 'mono' : '', title: v.length > 60 ? v : undefined }, reveal(v), ctz ? tzChip(ctz) : null));
       }
       tbody.append(tr);
     }
@@ -623,7 +627,7 @@ export class App {
     const pairs: [string, string][] = r.details || t.columns.map((c) => [c.label, r.cells[c.key] ?? '']);
     const tzOf = new Map(t.columns.map((c) => [c.label, r.cellTz?.[c.key] ?? c.tz]));
     const dl = h('dl');
-    for (const [k, v] of pairs) dl.append(h('dt', {}, v ? tzLabel(k, tzOf.get(k)) : splitTz(k).text), h('dd', {}, v));
+    for (const [k, v] of pairs) dl.append(h('dt', {}, v ? tzLabel(k, tzOf.get(k)) : splitTz(k).text), h('dd', {}, reveal(v)));
     details.append(dl);
     if (r.goto && this.current.kind !== 'node') {
       const ref = r.goto;

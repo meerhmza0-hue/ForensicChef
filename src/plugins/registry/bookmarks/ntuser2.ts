@@ -54,9 +54,23 @@ const typedUrls: BookmarkDef = {
     const vals = k.values().filter((v) => /^url\d+$/i.test(v.name)).sort((a, b) => Number(a.name.slice(3)) - Number(b.name.slice(3)));
     const rows = vals.map((v) => {
       const t = times?.value(v.name)?.data();
-      return row(ctx, k, v.name, { value: v.name, url: str(k, v.name), typed: t && t.length >= 8 ? filetimeToString(filetimeFromBytes(t)) : '' }, v.name);
+      return row(ctx, k, v.name, {
+        value: v.name,
+        url: str(k, v.name),
+        typed: t && t.length >= 8 ? filetimeToString(filetimeFromBytes(t)) : '',
+        lastWrite: v.name.toLowerCase() === 'url1' ? lastWrite(k) : '',
+      }, v.name);
     });
-    return table('TypedURLs', [col('value', 'Value'), col('url', 'URL / path', true), col('typed', 'Typed (UTC)', true)], rows, ['url1 is the most recent. Times come from TypedURLsTime (Windows 8 and later).'], path);
+    return table(
+      'TypedURLs',
+      [col('value', 'Value'), col('url', 'URL / path', true), col('typed', 'Typed (UTC)', true), col('lastWrite', 'Key last write (UTC)', true)],
+      rows,
+      [
+        'url1 is the most recent. "Typed" comes from TypedURLsTime (Windows 8 and later).',
+        'The key last write is shown on url1 only: when nothing else changed the key, it is when url1 was typed (Windows Registry Forensics, ch. 4). Some malware also writes to this key.',
+      ],
+      path,
+    );
   },
 };
 

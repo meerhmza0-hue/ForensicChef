@@ -97,53 +97,8 @@ export function networksUsed(m: SrumModel): NetworkUse[] {
   return [...map.values()].sort((a, b) => b.connectedSeconds - a.connectedSeconds);
 }
 
-/**
- * Program and service names of common remote access and VPN tools. A match
- * is on the name only: it says the name was seen, not what the program did.
- */
-export const REMOTE_VPN_NAMES: [RegExp, string][] = [
-  [/anydesk/i, 'AnyDesk'],
-  [/teamviewer|\btv_w(32|64)\.exe/i, 'TeamViewer'],
-  [/rustdesk/i, 'RustDesk'],
-  [/tvnserver|winvnc|vncviewer|vncserver|tightvnc|ultravnc|realvnc/i, 'VNC'],
-  [/logmein|lmiguardian/i, 'LogMeIn'],
-  [/screenconnect|connectwisecontrol/i, 'ScreenConnect'],
-  [/splashtop|srserver\.exe|srmanager/i, 'Splashtop'],
-  [/ammyy/i, 'Ammyy Admin'],
-  [/radmin|rserver3/i, 'Radmin'],
-  [/\\mstsc\.exe|^mstsc\.exe/i, 'Remote Desktop client (mstsc)'],
-  [/\\msra\.exe|^msra\.exe/i, 'Remote Assistance (msra)'],
-  [/quickassist/i, 'Quick Assist'],
-  [/remoting_host|chromoting/i, 'Chrome Remote Desktop'],
-  [/parsecd|\\parsec\.exe/i, 'Parsec'],
-  [/supremo/i, 'Supremo'],
-  [/dwagent|dwservice/i, 'DWService'],
-  [/zohoassist|zaservice/i, 'Zoho Assist'],
-  [/bomgar|beyondtrust/i, 'BeyondTrust'],
-  [/gotoassist|g2ax/i, 'GoTo Assist'],
-  [/atera/i, 'Atera'],
-  [/meshagent/i, 'MeshCentral'],
-  [/openvpn/i, 'OpenVPN'],
-  [/wireguard/i, 'WireGuard'],
-  [/protonvpn/i, 'Proton VPN'],
-  [/nordvpn/i, 'NordVPN'],
-  [/expressvpn/i, 'ExpressVPN'],
-  [/forticlient|fortitray|fortissl/i, 'FortiClient'],
-  [/pangps|pangpa|globalprotect/i, 'GlobalProtect'],
-  [/vpnagent|vpnui\.exe|anyconnect|csc_ui/i, 'Cisco AnyConnect / Secure Client'],
-  [/pulsesecure|ivanti secure access/i, 'Pulse / Ivanti Secure'],
-  [/tailscale/i, 'Tailscale'],
-  [/zerotier/i, 'ZeroTier'],
-  [/ngrok/i, 'ngrok'],
-  [/surfshark/i, 'Surfshark'],
-  [/windscribe/i, 'Windscribe'],
-  [/hotspotshield|hsscp/i, 'Hotspot Shield'],
-  [/cyberghost/i, 'CyberGhost'],
-  [/mullvad/i, 'Mullvad'],
-  [/psiphon/i, 'Psiphon'],
-  [/\\tor\.exe|^tor\.exe|torbrowser|tor browser/i, 'Tor'],
-  [/hamachi/i, 'Hamachi'],
-];
+export { REMOTE_VPN_NAMES } from '../../core/remote-tools';
+import { REMOTE_VPN_NAMES } from '../../core/remote-tools';
 
 export interface RemoteHit {
   app: AppSummary;

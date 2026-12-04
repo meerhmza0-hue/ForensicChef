@@ -34,6 +34,102 @@ const K = new Uint32Array([
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
+/**
+ * Incremental SHA-256 (FIPS 180-4) so a multi-GB file can be hashed slice by
+ * slice. Reads the chunks it is given, never writes to them.
+ */
+export class Sha256 {
+  private h = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  private w = new Uint32Array(64);
+  private buf = new Uint8Array(64);
+  private bufLen = 0;
+  private total = 0;
+
+  update(data: Uint8Array): this {
+    let i = 0;
+    this.total += data.length;
+    if (this.bufLen) {
+      const take = Math.min(64 - this.bufLen, data.length);
+      this.buf.set(data.subarray(0, take), this.bufLen);
+      this.bufLen += take;
+      i = take;
+      if (this.bufLen < 64) return this;
+      this.block(this.buf, 0);
+      this.bufLen = 0;
+    }
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    for (; i + 64 <= data.length; i += 64) this.blockView(view, i);
+    if (i < data.length) {
+      this.buf.set(data.subarray(i), 0);
+      this.bufLen = data.length - i;
+    }
+    return this;
+  }
+
+  digest(): Uint8Array {
+    const tail = new Uint8Array(this.bufLen >= 56 ? 128 : 64);
+    tail.set(this.buf.subarray(0, this.bufLen));
+    tail[this.bufLen] = 0x80;
+    const bits = BigInt(this.total) * 8n;
+    const tv = new DataView(tail.buffer);
+    tv.setUint32(tail.length - 8, Number(bits >> 32n), false);
+    tv.setUint32(tail.length - 4, Number(bits & 0xffffffffn), false);
+    this.block(tail, 0);
+    if (tail.length === 128) this.block(tail, 64);
+    const out = new Uint8Array(32);
+    const ov = new DataView(out.buffer);
+    for (let k = 0; k < 8; k++) ov.setUint32(k * 4, this.h[k], false);
+    return out;
+  }
+
+  hex(): string {
+    return toHex(this.digest());
+  }
+
+  private block(src: Uint8Array, off: number) {
+    this.blockView(new DataView(src.buffer, src.byteOffset, src.byteLength), off);
+  }
+
+  private blockView(v: DataView, off: number) {
+    const w = this.w;
+    const h = this.h;
+    for (let i = 0; i < 16; i++) w[i] = v.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const a = w[i - 15], b = w[i - 2];
+      const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
+      const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+    }
+    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (hh + S1 + ch + K[i] + w[i]) | 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) | 0;
+      hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+  }
+}
+
+/** Slice size used when reading big files. */
+export const SLICE = 16 * 1024 * 1024;
+
+/** SHA-256 of a whole evidence file, read in slices (never all at once). */
+export async function sha256File(
+  file: { size: number; readRange(o: number, n: number): Promise<Uint8Array> },
+  onProgress?: (fraction: number) => void | Promise<void>,
+): Promise<string> {
+  const s = new Sha256();
+  for (let o = 0; o < file.size; o += SLICE) {
+    s.update(await file.readRange(o, Math.min(SLICE, file.size - o)));
+    await onProgress?.(Math.min(1, (o + SLICE) / Math.max(1, file.size)));
+  }
+  return s.hex();
+}
+
 /** Pure SHA-256 (FIPS 180-4). Reads `data`, never writes to it. */
 export function sha256(data: Uint8Array): Uint8Array {
   const h = new Uint32Array([

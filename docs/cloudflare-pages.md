@@ -8,7 +8,13 @@ Security Policy blocks every network request, so the host only serves the file.
 - `site/index.html`: an unchanged copy of `dist/forensicchef.html`
 - `site/_headers`: extra response headers (no framing, no sniffing, no referrer)
 
-## Settings in Cloudflare
+## Workers (Connect to Git under Workers)
+
+`wrangler.jsonc` makes `npx wrangler deploy` run `npm run build:pages` and
+serve `site/` as static assets, with no Worker script. The Worker name in
+Cloudflare must be `forensicchef`.
+
+## Settings in Cloudflare (Pages)
 
 Workers & Pages > Create > **Pages** tab > Connect to Git > pick this repository.
 

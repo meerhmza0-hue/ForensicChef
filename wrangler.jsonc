@@ -1,0 +1,8 @@
+// Cloudflare Workers static-assets deploy (Workers Builds runs `npx wrangler deploy`).
+// No Worker script: Cloudflare only serves the files in ./site.
+{
+  "name": "forensicchef",
+  "compatibility_date": "2025-09-01",
+  "build": { "command": "npm run build:pages" },
+  "assets": { "directory": "./site" }
+}

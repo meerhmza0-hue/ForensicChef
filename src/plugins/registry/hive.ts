@@ -252,6 +252,20 @@ export class RegValue {
     return this.rawSize & 0x7fffffff;
   }
 
+  /**
+   * Bytes after the value's data up to the end of its data cell ("value slack").
+   * Not part of the value; may hold older data. Empty for inline and big data.
+   */
+  slack(): Uint8Array {
+    if (this.inline || this.size === 0) return new Uint8Array(0);
+    const h = this.hive;
+    const c = h.cell(this.dataOffset);
+    if (!c) return new Uint8Array(0);
+    if (h.base.minor > 3 && this.size > BIG_DATA_SEGMENT && h.r.ascii(c.data, 2) === 'db') return new Uint8Array(0);
+    if (this.size >= c.dataSize) return new Uint8Array(0);
+    return h.r.slice(c.data + this.size, c.dataSize - this.size);
+  }
+
   /** The value's data bytes (a read-only view where possible). */
   data(): Uint8Array {
     if (this._data) return this._data;

@@ -352,7 +352,7 @@ def build_ntuser():
             ('Run', [('Updater', 1, sz('C:\\Users\\u\\AppData\\upd.exe'))], []),
             ('RunOnce', [('!Keep', 1, sz('C:\\Users\\u\\AppData\\keep.exe'))], []),
             ('Applets', [], [('Paint', [], [('Recent File List', [('File1', 1, sz('C:\\Users\\u\\Pictures\\new.png')), ('File2', 1, sz('C:\\Users\\u\\Pictures\\old.png'))], [])])]),
-            ('Policies', [], [('Explorer', [('NoInstrumentation', 4, dw(1))], [])]),
+            ('Policies', [], [('Explorer', [('NoInstrumentation', 4, dw(1)), ('NoRecycleFiles', 4, dw(1))], [])]),
             ('Explorer', [], [
                 ('RecentDocs', [
                     ('MRUListEx', 3, mru(1, 0)),
@@ -378,6 +378,7 @@ def build_ntuser():
                     ('Updater', 3, dw(3) + qw(FT + 50000000)),
                     ('OneDrive', 3, dw(2) + qw(0)),
                 ], [])]),
+                ('BitBucket', [], [('Volume', [], [('{aaaaaaaa-1111-2222-3333-444444444444}', [('NukeOnDelete', 4, dw(1))], [])])]),
                 ('User Shell Folders', [('Desktop', 2, sz('%USERPROFILE%\\Desktop')), ('Personal', 2, sz('\\\\fileserver\\home\\docs'))], []),
             ]),
         ])]),
@@ -443,10 +444,13 @@ def build_system():
                 ], []),
                 ('Session Manager', [], [
                     ('AppCompatCache', [('AppCompatCache', 3, shim)], []),
+                    ('KnownDLLs', [('kernel32', 1, sz('kernel32.dll')), ('ntdll', 1, sz('ntdll.dll'))], []),
                     ('Memory Management', [('ClearPageFileAtShutdown', 4, dw(1))], [('PrefetchParameters', [('EnablePrefetcher', 4, dw(0))], [])]),
                 ]),
                 ('Windows', [('ShutdownTime', 3, qw(FT + 80000000))], []),
-                ('FileSystem', [('NtfsDisableLastAccessUpdate', 4, dw(0x80000003))], []),
+                ('FileSystem', [('NtfsDisableLastAccessUpdate', 4, dw(0x80000003)), ('MaximumTunnelEntries', 4, dw(0))], []),
+                ('Power', [('HibernateEnabled', 4, dw(0))], []),
+                ('CrashControl', [('CrashDumpEnabled', 4, dw(0)), ('DumpFile', 2, sz('%SystemRoot%\\MEMORY.DMP'))], []),
                 ('Terminal Server', [('fDenyTSConnections', 4, dw(0))], [
                     ('WinStations', [], [('RDP-Tcp', [('UserAuthentication', 4, dw(0)), ('PortNumber', 4, dw(3389))], [])]),
                 ]),
@@ -470,6 +474,10 @@ def build_system():
                     ('Version', 4, dw(1)),
                 ], [])])])]),
                 ('EvilSvc', [('ImagePath', 2, sz('C:\\Windows\\Temp\\svc.exe')), ('Start', 4, dw(2)), ('Type', 4, dw(0x10)), ('ObjectName', 1, sz('LocalSystem')), ('DisplayName', 1, sz('Evil Service'))], []),
+                ('SharedAccess', [], [('Parameters', [], [('FirewallPolicy', [], [
+                    ('PublicProfile', [('EnableFirewall', 4, dw(0))], []),
+                    ('StandardProfile', [('EnableFirewall', 4, dw(1))], [('AuthorizedApplications', [], [('List', [('C:\\Windows\\Temp\\svc.exe', 1, sz('C:\\Windows\\Temp\\svc.exe:*:Enabled:svc'))], [])])]),
+                ])])]),
                 ('LanmanServer', [], [('Shares', [('Loot', 7, sz('CSCFlags=0') + sz('MaxUses=4294967295') + sz('Path=C:\\Loot') + sz('Permissions=0') + sz('Type=0') + b'\0\0')], [])]),
                 ('BTHPORT', [], [('Parameters', [], [('Devices', [], [('a1b2c3d4e5f6', [('Name', 3, b'Galaxy Buds\0'), ('LastSeen', 11, qw(FT + 10000000))], [])])])]),
                 ('Tcpip', [], [('Parameters', [('Hostname', 1, sz('workstation-7'))], [
@@ -506,7 +514,11 @@ def build_software():
         ])]),
         ('Microsoft', [], [
             ('Windows', [], [('CurrentVersion', [], [
-                ('Run', [('SecurityHealth', 2, sz('%windir%\\system32\\SecurityHealthSystray.exe'))], []),
+                ('Run', [('SecurityHealth', 2, sz('%windir%\\system32\\SecurityHealthSystray.exe')),
+                         ('Up\u202Edate', 1, sz('powershell -enc SQBFAFgA')),
+                         ('Blob', 3, b'MZ\x90\x00' + bytes(60)),
+                         ('Packed', 1, sz('TVqQAAMAAAAEAAAA//8AALgAAAA')),
+                         ('BigCfg', 3, bytes(5000))], []),
                 ('Authentication', [], [('LogonUI', [('LastLoggedOnUser', 1, sz('.\\analyst')), ('LastLoggedOnUserSID', 1, sz(sid))], [])]),
                 ('Explorer', [], [
                     ('StartupApproved', [], [('Run', [('SecurityHealth', 3, dw(6) + qw(0))], [])]),

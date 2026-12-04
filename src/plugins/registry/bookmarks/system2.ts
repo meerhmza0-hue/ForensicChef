@@ -467,9 +467,9 @@ const deviceClasses: BookmarkDef = {
   },
 };
 
-interface Setting { key: string; value: string; label: string; meaning(n: number | undefined, s: string): string; warn?(n: number | undefined, s: string): boolean }
+export interface Setting { key: string; value: string; label: string; meaning(n: number | undefined, s: string): string; warn?(n: number | undefined, s: string): boolean }
 
-function settingsTable(ctx: BookmarkCtx, title: string, settings: Setting[], notes: string[]): ReturnType<typeof table> {
+export function settingsTable(ctx: BookmarkCtx, title: string, settings: Setting[], notes: string[]): ReturnType<typeof table> {
   const rows: Row[] = [];
   for (const s of settings) {
     const k = ctx.hive.get(s.key);

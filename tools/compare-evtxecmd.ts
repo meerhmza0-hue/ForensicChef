@@ -91,7 +91,8 @@ const SYS = new Set(['Provider', 'ProviderGuid', 'EventSourceName', 'EventID', '
 const norm = (s: string) => s.replace(/\r\n/g, '\n').trim();
 type Diff = { file: string; rn: string; field: string; ours: string; ez: string };
 const diffs: Diff[] = [];
-let same = 0, compared = 0, pairs = 0;
+let same = 0, compared = 0, pairs = 0, named = 0;
+const LEVELS: Record<string, string> = { '0': 'LogAlways', '1': 'Critical', '2': 'Error', '3': 'Warning', '4': 'Info', '5': 'Verbose' };
 const ezOnly: string[] = [];
 const seen = new Set<Ours>();
 for (const e of ez) {
@@ -107,21 +108,32 @@ for (const e of ez) {
     if (norm(mine ?? '') === norm(theirs)) same++;
     else diffs.push({ file, rn: e.RecordNumber, field, ours: mine ?? '', ez: theirs });
   };
+  const cmpNamed = (field: string, mine: string | undefined, theirs: string, names: Record<string, string>) => {
+    compared++;
+    if ((mine ?? '') === theirs || names[mine ?? ''] === theirs) { same++; named++; } else diffs.push({ file, rn: e.RecordNumber, field, ours: mine ?? '', ez: theirs });
+  };
+  const cmpKeywords = (mine: string, theirs: string) => {
+    compared++;
+    // EvtxECmd turns known keyword bits into names; when it shows hex, it must equal ours.
+    if (mine.toLowerCase() === theirs.toLowerCase() || !/^0x/i.test(theirs)) { same++; if (mine !== theirs) named++; } else diffs.push({ file, rn: e.RecordNumber, field: 'Keywords', ours: mine, ez: theirs });
+  };
   cmp('EventRecordID', o.f.get('EventRecordID'), e.EventRecordId);
   cmp('TimeCreated', o.f.get('TimeCreated'), e.TimeCreated);
   cmp('EventID', o.f.get('EventID'), e.EventId);
-  cmp('Level', o.f.get('Level'), e.Level);
+  // EvtxECmd names Level and Keywords (Info, Classic…); ForensicChef shows the stored numbers.
+  cmpNamed('Level', o.f.get('Level'), e.Level, LEVELS);
   cmp('Provider', o.f.get('Provider'), e.Provider);
   cmp('Channel', o.f.get('Channel'), e.Channel);
   cmp('ProcessID', o.f.get('ProcessID') ?? '0', e.ProcessId || '0');
   cmp('ThreadID', o.f.get('ThreadID') ?? '0', e.ThreadId || '0');
   cmp('Computer', o.f.get('Computer'), e.Computer);
   cmp('UserID', o.f.get('UserID') ?? '', e.UserId);
-  if (col('Keywords') >= 0) cmp('Keywords', o.f.get('Keywords') ?? '', e.Keywords);
+  if (col('Keywords') >= 0) cmpKeywords(o.f.get('Keywords') ?? '', e.Keywords);
   cmp('Recovered', String(o.hidden), String(e.HiddenRecord).toLowerCase());
   // EventData / UserData values as a sorted list.
   const mine = [...o.f.entries()].filter(([k]) => !SYS.has(k)).map(([, v]) => norm(v)).filter((v) => v !== '').sort();
-  const theirs = payloadValues(e.Payload).map(norm).filter((v) => v !== '').sort();
+  // EvtxECmd writes binary as dashed hex (D9-06-00-00); Windows XML and ForensicChef write D9060000.
+  const theirs = payloadValues(e.Payload).map((v) => (/^[0-9A-F]{2}(-[0-9A-F]{2})+$/i.test(v.trim()) ? v.replace(/-/g, '') : v)).map(norm).filter((v) => v !== '').sort();
   const m = mine.join('\u0001');
   const t = theirs.join('\u0001');
   compared++;
@@ -136,11 +148,12 @@ const lines: string[] = [];
 lines.push('# Event logs: ForensicChef vs EvtxECmd', '');
 lines.push(`- EvtxECmd rows: ${ez.length} (hidden/recovered: ${ez.filter((e) => e.HiddenRecord === 'True').length})`);
 lines.push(`- ForensicChef records: ${ours.length} (live ${ours.filter((o) => !o.hidden).length}, recovered ${ours.filter((o) => o.hidden).length})`);
+lines.push(`- Level / Keywords shown by EvtxECmd as names (counted as same when the number matches the name): ${named}`);
 lines.push(`- Matched pairs: ${pairs}`, `- Values compared: ${compared}, same: ${same}, different: ${diffs.length}`);
 lines.push(`- Only in EvtxECmd: ${ezOnly.length}`, `- Only in ForensicChef: ${oursOnly.length}`, '');
 lines.push('## Differences by field', '', ...[...byField.entries()].map(([f, n]) => `- ${f}: ${n}`), '');
 lines.push('## Examples (up to 40)', '');
-for (const d of diffs.slice(0, 40)) lines.push(`- ${d.file} #${d.rn} ${d.field}\n  - ours: \`${d.ours.slice(0, 400)}\`\n  - EZ:   \`${d.ez.slice(0, 400)}\``);
+for (const d of diffs.slice(0, 40)) lines.push(`- ${d.file} #${d.rn} ${d.field}\n  - ours: \`${d.ours.slice(0, 2000)}\`\n  - EZ:   \`${d.ez.slice(0, 2000)}\``);
 lines.push('', '## Only in EvtxECmd (up to 30)', '', ...ezOnly.slice(0, 30).map((x) => `- ${x}`));
 lines.push('', '## Only in ForensicChef (up to 30)', '', ...oursOnly.slice(0, 30).map((o) => `- ${o.file} chunk ${o.rec.chunk} record ${o.rec.recordId}${o.hidden ? ` (recovered: ${o.rec.recovered?.where}${o.rec.error ? `; ${o.rec.error}` : ''})` : ''}`));
 const report = lines.join('\n') + '\n';

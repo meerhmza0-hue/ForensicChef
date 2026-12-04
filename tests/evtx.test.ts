@@ -141,9 +141,8 @@ test('parses records, templates, substitutions and value types', () => {
   assert.equal(f.get('UserID'), 'S-1-5-18');
   assert.equal(f.get('TargetUserName'), 'alice');
   assert.equal(f.get('Status'), '0xc000006d');
-  // A string array is written once per item.
-  assert.equal(f.get('Data[1]'), 'a');
-  assert.equal(f.get('Data[2]'), 'b');
+  // A string array stays one value, items joined with ", " (as EvtxECmd shows it).
+  assert.equal(f.get('Data[1]'), 'a, b');
   // Second record reuses the template by offset.
   const g = new Map(p.records[1].fields);
   assert.equal(g.get('EventID'), '4625');

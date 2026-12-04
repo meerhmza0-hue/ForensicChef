@@ -250,15 +250,6 @@ function resolve(c: ChunkCtx, nodes: TNode[], vals: SubValue[] | null, depth: nu
         }
         if (present) attrs.push({ name: a.name, value });
       }
-      // An element whose only content is an array value is written once per
-      // item, as Windows renders it (e.g. <Data>a</Data><Data>b</Data>).
-      const only = n.children.length === 1 && n.children[0].t === 'sub' ? n.children[0] : undefined;
-      const av = only && only.t === 'sub' ? vals?.[only.id] : undefined;
-      if (av && av.vt & 0x80 && av.size > 0 && (av.vt & 0x7f) !== 0x21) {
-        c.need(av.off, av.size);
-        for (const item of arrayItems(av.vt, c.bytes.subarray(av.off, av.off + av.size))) out.push({ t: 'el', name: n.name, attrs, children: [{ t: 'text', text: item, vt: av.vt & 0x7f }] });
-        continue;
-      }
       out.push({ t: 'el', name: n.name, attrs, children: resolve(c, n.children, vals, depth) });
     } else if (n.t === 'sub') {
       const v = vals?.[n.id];

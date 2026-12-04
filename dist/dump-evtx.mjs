@@ -302,13 +302,6 @@ function resolve(c, nodes, vals, depth) {
         }
         if (present) attrs.push({ name: a.name, value });
       }
-      const only = n.children.length === 1 && n.children[0].t === "sub" ? n.children[0] : void 0;
-      const av = only && only.t === "sub" ? vals?.[only.id] : void 0;
-      if (av && av.vt & 128 && av.size > 0 && (av.vt & 127) !== 33) {
-        c.need(av.off, av.size);
-        for (const item of arrayItems(av.vt, c.bytes.subarray(av.off, av.off + av.size))) out2.push({ t: "el", name: n.name, attrs, children: [{ t: "text", text: item, vt: av.vt & 127 }] });
-        continue;
-      }
       out2.push({ t: "el", name: n.name, attrs, children: resolve(c, n.children, vals, depth) });
     } else if (n.t === "sub") {
       const v = vals?.[n.id];

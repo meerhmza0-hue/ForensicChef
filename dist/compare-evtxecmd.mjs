@@ -378,7 +378,7 @@ function formatValue(vt, b, binxml) {
     case 10:
       return has(8) ? String(dv.getBigUint64(0, true)) : "";
     case 11:
-      return has(4) ? String(dv.getFloat32(0, true)) : "";
+      return has(4) ? float32Text(dv.getFloat32(0, true)) : "";
     case 12:
       return has(8) ? String(dv.getFloat64(0, true)) : "";
     case 13:
@@ -387,8 +387,9 @@ function formatValue(vt, b, binxml) {
       return hexUpper(b);
     case 15:
       return has(16) ? guidAt(b) : hexUpper(b);
+    // size_t / pointer: Windows writes it as hex, e.g. ProcessId 0x24c.
     case 16:
-      return b.length === 8 ? "0x" + dv.getBigUint64(0, true).toString(16).padStart(16, "0") : has(4) ? "0x" + dv.getUint32(0, true).toString(16).padStart(8, "0") : hexUpper(b);
+      return b.length === 8 ? hexLower(dv.getBigUint64(0, true)) : b.length === 4 ? hexLower(dv.getUint32(0, true)) : hexUpper(b);
     case 17:
       return has(8) ? filetimeToString(dv.getBigUint64(0, true)) : "";
     case 18:
@@ -404,6 +405,14 @@ function formatValue(vt, b, binxml) {
     default:
       return hexUpper(b);
   }
+}
+function float32Text(f) {
+  if (!Number.isFinite(f)) return String(f);
+  for (let p = 1; p <= 9; p++) {
+    const t = Number(f.toPrecision(p));
+    if (Math.fround(t) === f) return String(t);
+  }
+  return String(f);
 }
 function stripNul(s) {
   return s.replace(/\u0000+$/, "");
@@ -563,7 +572,7 @@ function equalBytes(a, b) {
 function makeRecord(file, ctx, chunk, chunkOff, p, size) {
   const v = ctx.view;
   const recordId = v.getBigUint64(p + 8, true);
-  const written = filetimeToString(v.getBigUint64(p + 16, true));
+  const written2 = filetimeToString(v.getBigUint64(p + 16, true));
   const abs = chunkOff + p;
   let fields = [];
   let error;
@@ -573,7 +582,7 @@ function makeRecord(file, ctx, chunk, chunkOff, p, size) {
   } catch (e) {
     error = e instanceof BinXmlError || e instanceof RangeError ? `Event XML could not be decoded: ${e.message}` : String(e);
   }
-  return { recordId, written, offset: abs, size, chunk, fields, error, tree, bytes: () => file.subarray(abs, abs + size) };
+  return { recordId, written: written2, offset: abs, size, chunk, fields, error, tree, bytes: () => file.subarray(abs, abs + size) };
 }
 var child = (el, name) => el.children.find((c) => c.t === "el" && c.name === name);
 var attr = (el, name) => el?.attrs.find((a) => a.name === name)?.value;
@@ -625,17 +634,19 @@ function extractFields(nodes) {
       } else add(c.name, textOf(c) ?? "");
     }
   }
-  const ud = child(ev, "UserData");
-  if (ud) {
-    const walk = (el) => {
-      const kids = el.children.filter((c) => c.t === "el");
-      if (!kids.length) {
-        add(el.name, textOf(el) ?? "");
-        return;
-      }
-      for (const k of kids) walk(k);
-    };
-    for (const c of ud.children) if (c.t === "el") walk(c);
+  const walk = (el) => {
+    const kids = el.children.filter((c) => c.t === "el");
+    if (!kids.length) {
+      add(el.name, textOf(el) ?? "");
+      return;
+    }
+    for (const k of kids) walk(k);
+  };
+  for (const c of ev.children) {
+    if (c.t !== "el" || c.name === "System" || c.name === "EventData" || c.name === "RenderingInfo") continue;
+    if (c.name === "UserData") {
+      for (const k of c.children) if (k.t === "el") walk(k);
+    } else walk(c);
   }
   return out;
 }
@@ -735,6 +746,9 @@ var same = 0;
 var compared = 0;
 var pairs = 0;
 var named = 0;
+var written = 0;
+var writtenEx = [];
+var soft = (vals) => vals.map((v) => v.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&").replace(/^\{([0-9a-f-]{36})\}$/i, "$1").replace(/^(?:[0-9A-F]{8}|[0-9A-F]{16})$/, (h) => "0x" + BigInt("0x" + (h.match(/../g) ?? []).reverse().join("")).toString(16)).replace(/\s*\r?\n\s*/g, ", ").split(/\s*,\s*/).filter((x) => x !== "").join(", ").toLowerCase()).filter((v) => v !== "").sort().join("");
 var LEVELS = { "0": "LogAlways", "1": "Critical", "2": "Error", "3": "Warning", "4": "Info", "5": "Verbose" };
 var ezOnly = [];
 var seen = /* @__PURE__ */ new Set();
@@ -786,7 +800,11 @@ for (const e of ez) {
   const t = theirs.join("");
   compared++;
   if (m === t) same++;
-  else diffs.push({ file, rn: e.RecordNumber, field: "EventData values", ours: mine.join(" | "), ez: theirs.join(" | ") });
+  else if (soft(mine) === soft(theirs)) {
+    same++;
+    written++;
+    writtenEx.push({ file, rn: e.RecordNumber, field: "EventData values", ours: mine.join(" | "), ez: theirs.join(" | ") });
+  } else diffs.push({ file, rn: e.RecordNumber, field: "EventData values", ours: mine.join(" | "), ez: theirs.join(" | ") });
 }
 var oursOnly = ours.filter((o) => !seen.has(o));
 var byField = /* @__PURE__ */ new Map();
@@ -796,6 +814,7 @@ lines.push("# Event logs: ForensicChef vs EvtxECmd", "");
 lines.push(`- EvtxECmd rows: ${ez.length} (hidden/recovered: ${ez.filter((e) => e.HiddenRecord === "True").length})`);
 lines.push(`- ForensicChef records: ${ours.length} (live ${ours.filter((o) => !o.hidden).length}, recovered ${ours.filter((o) => o.hidden).length})`);
 lines.push(`- Level / Keywords shown by EvtxECmd as names (counted as same when the number matches the name): ${named}`);
+lines.push(`- EventData written differently but the same values (GUID braces/case, hex and true/false case, XML entities, array joins and empty array items, new lines, size_t as bytes): ${written}`);
 lines.push(`- Matched pairs: ${pairs}`, `- Values compared: ${compared}, same: ${same}, different: ${diffs.length}`);
 lines.push(`- Only in EvtxECmd: ${ezOnly.length}`, `- Only in ForensicChef: ${oursOnly.length}`, "");
 lines.push("## Differences by field", "", ...[...byField.entries()].map(([f, n]) => `- ${f}: ${n}`), "");
@@ -803,6 +822,10 @@ lines.push("## Examples (up to 40)", "");
 for (const d of diffs.slice(0, 40)) lines.push(`- ${d.file} #${d.rn} ${d.field}
   - ours: \`${d.ours.slice(0, 2e3)}\`
   - EZ:   \`${d.ez.slice(0, 2e3)}\``);
+lines.push("", "## Written differently, same values (up to 10)", "");
+for (const d of writtenEx.slice(0, 10)) lines.push(`- ${d.file} #${d.rn}
+  - ours: \`${d.ours.slice(0, 600)}\`
+  - EZ:   \`${d.ez.slice(0, 600)}\``);
 lines.push("", "## Only in EvtxECmd (up to 30)", "", ...ezOnly.slice(0, 30).map((x) => `- ${x}`));
 lines.push("", "## Only in ForensicChef (up to 30)", "", ...oursOnly.slice(0, 30).map((o) => `- ${o.file} chunk ${o.rec.chunk} record ${o.rec.recordId}${o.hidden ? ` (recovered: ${o.rec.recovered?.where}${o.rec.error ? `; ${o.rec.error}` : ""})` : ""}`));
 var report = lines.join("\n") + "\n";

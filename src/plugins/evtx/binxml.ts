@@ -324,12 +324,13 @@ export function formatValue(vt: number, b: Uint8Array, binxml?: (b: Uint8Array) 
     case 0x08: return has(4) ? String(dv.getUint32(0, true)) : '';
     case 0x09: return has(8) ? String(dv.getBigInt64(0, true)) : '';
     case 0x0a: return has(8) ? String(dv.getBigUint64(0, true)) : '';
-    case 0x0b: return has(4) ? String(dv.getFloat32(0, true)) : '';
+    case 0x0b: return has(4) ? float32Text(dv.getFloat32(0, true)) : '';
     case 0x0c: return has(8) ? String(dv.getFloat64(0, true)) : '';
     case 0x0d: return has(4) ? (dv.getUint32(0, true) ? 'true' : 'false') : '';
     case 0x0e: return hexUpper(b);
     case 0x0f: return has(16) ? guidAt(b) : hexUpper(b);
-    case 0x10: return b.length === 8 ? '0x' + dv.getBigUint64(0, true).toString(16).padStart(16, '0') : has(4) ? '0x' + dv.getUint32(0, true).toString(16).padStart(8, '0') : hexUpper(b);
+    // size_t / pointer: Windows writes it as hex, e.g. ProcessId 0x24c.
+    case 0x10: return b.length === 8 ? hexLower(dv.getBigUint64(0, true)) : b.length === 4 ? hexLower(dv.getUint32(0, true)) : hexUpper(b);
     case 0x11: return has(8) ? filetimeToString(dv.getBigUint64(0, true)) : '';
     case 0x12: return has(16) ? systemtimeText(dv) : '';
     case 0x13: return sidText(b);
@@ -338,6 +339,16 @@ export function formatValue(vt: number, b: Uint8Array, binxml?: (b: Uint8Array) 
     case 0x21: return binxml ? binxml(b) : hexUpper(b);
     default: return hexUpper(b);
   }
+}
+
+/** Shortest text that reads back as the same 32-bit float (9.394553, not 9.394553184509277). */
+function float32Text(f: number): string {
+  if (!Number.isFinite(f)) return String(f);
+  for (let p = 1; p <= 9; p++) {
+    const t = Number(f.toPrecision(p));
+    if (Math.fround(t) === f) return String(t);
+  }
+  return String(f);
 }
 
 function stripNul(s: string): string {

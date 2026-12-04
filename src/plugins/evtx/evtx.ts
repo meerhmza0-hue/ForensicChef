@@ -274,14 +274,17 @@ export function extractFields(nodes: XNode[]): [string, string][] {
       } else add(c.name, textOf(c) ?? '');
     }
   }
-  const ud = child(ev, 'UserData');
-  if (ud) {
-    const walk = (el: XElement) => {
-      const kids = el.children.filter((c): c is XElement => c.t === 'el');
-      if (!kids.length) { add(el.name, textOf(el) ?? ''); return; }
-      for (const k of kids) walk(k);
-    };
-    for (const c of ud.children) if (c.t === 'el') walk(c);
+  const walk = (el: XElement) => {
+    const kids = el.children.filter((c): c is XElement => c.t === 'el');
+    if (!kids.length) { add(el.name, textOf(el) ?? ''); return; }
+    for (const k of kids) walk(k);
+  };
+  // UserData, and any other block Windows writes beside System and
+  // EventData (ProcessingErrorData, DebugData, BinaryEventData…).
+  for (const c of ev.children) {
+    if (c.t !== 'el' || c.name === 'System' || c.name === 'EventData' || c.name === 'RenderingInfo') continue;
+    if (c.name === 'UserData') { for (const k of c.children) if (k.t === 'el') walk(k); }
+    else walk(c);
   }
   return out;
 }

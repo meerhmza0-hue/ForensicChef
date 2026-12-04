@@ -91,7 +91,22 @@ const SYS = new Set(['Provider', 'ProviderGuid', 'EventSourceName', 'EventID', '
 const norm = (s: string) => s.replace(/\r\n/g, '\n').trim();
 type Diff = { file: string; rn: string; field: string; ours: string; ez: string };
 const diffs: Diff[] = [];
-let same = 0, compared = 0, pairs = 0, named = 0;
+let same = 0, compared = 0, pairs = 0, named = 0, written = 0;
+const writtenEx: Diff[] = [];
+/**
+ * The same value written differently: GUID braces and case, true/false
+ * case, XML entities (&lt; …) in EvtxECmd's payload, and how array items
+ * are joined (", " vs a new line, trailing empty items).
+ */
+const soft = (vals: string[]) => vals.map((v) => v
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
+  .replace(/^\{([0-9a-f-]{36})\}$/i, '$1')
+  // EvtxECmd writes size_t values (ProcessId) as their bytes: 4C020000 is 0x24c.
+  .replace(/^(?:[0-9A-F]{8}|[0-9A-F]{16})$/, (h) => '0x' + BigInt('0x' + (h.match(/../g) ?? []).reverse().join('')).toString(16))
+  .replace(/\s*\r?\n\s*/g, ', ')
+  // EvtxECmd leaves out empty items of an array; ForensicChef keeps them in place.
+  .split(/\s*,\s*/).filter((x) => x !== '').join(', ')
+  .toLowerCase()).filter((v) => v !== '').sort().join('\u0001');
 const LEVELS: Record<string, string> = { '0': 'LogAlways', '1': 'Critical', '2': 'Error', '3': 'Warning', '4': 'Info', '5': 'Verbose' };
 const ezOnly: string[] = [];
 const seen = new Set<Ours>();
@@ -138,6 +153,7 @@ for (const e of ez) {
   const t = theirs.join('\u0001');
   compared++;
   if (m === t) same++;
+  else if (soft(mine) === soft(theirs)) { same++; written++; writtenEx.push({ file, rn: e.RecordNumber, field: 'EventData values', ours: mine.join(' | '), ez: theirs.join(' | ') }); }
   else diffs.push({ file, rn: e.RecordNumber, field: 'EventData values', ours: mine.join(' | '), ez: theirs.join(' | ') });
 }
 const oursOnly = ours.filter((o) => !seen.has(o));
@@ -149,11 +165,14 @@ lines.push('# Event logs: ForensicChef vs EvtxECmd', '');
 lines.push(`- EvtxECmd rows: ${ez.length} (hidden/recovered: ${ez.filter((e) => e.HiddenRecord === 'True').length})`);
 lines.push(`- ForensicChef records: ${ours.length} (live ${ours.filter((o) => !o.hidden).length}, recovered ${ours.filter((o) => o.hidden).length})`);
 lines.push(`- Level / Keywords shown by EvtxECmd as names (counted as same when the number matches the name): ${named}`);
+lines.push(`- EventData written differently but the same values (GUID braces/case, hex and true/false case, XML entities, array joins and empty array items, new lines, size_t as bytes): ${written}`);
 lines.push(`- Matched pairs: ${pairs}`, `- Values compared: ${compared}, same: ${same}, different: ${diffs.length}`);
 lines.push(`- Only in EvtxECmd: ${ezOnly.length}`, `- Only in ForensicChef: ${oursOnly.length}`, '');
 lines.push('## Differences by field', '', ...[...byField.entries()].map(([f, n]) => `- ${f}: ${n}`), '');
 lines.push('## Examples (up to 40)', '');
 for (const d of diffs.slice(0, 40)) lines.push(`- ${d.file} #${d.rn} ${d.field}\n  - ours: \`${d.ours.slice(0, 2000)}\`\n  - EZ:   \`${d.ez.slice(0, 2000)}\``);
+lines.push('', '## Written differently, same values (up to 10)', '');
+for (const d of writtenEx.slice(0, 10)) lines.push(`- ${d.file} #${d.rn}\n  - ours: \`${d.ours.slice(0, 600)}\`\n  - EZ:   \`${d.ez.slice(0, 600)}\``);
 lines.push('', '## Only in EvtxECmd (up to 30)', '', ...ezOnly.slice(0, 30).map((x) => `- ${x}`));
 lines.push('', '## Only in ForensicChef (up to 30)', '', ...oursOnly.slice(0, 30).map((o) => `- ${o.file} chunk ${o.rec.chunk} record ${o.rec.recordId}${o.hidden ? ` (recovered: ${o.rec.recovered?.where}${o.rec.error ? `; ${o.rec.error}` : ''})` : ''}`));
 const report = lines.join('\n') + '\n';

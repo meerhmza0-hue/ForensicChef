@@ -321,3 +321,26 @@ test('parsing never changes the input bytes', () => {
   assert.deepEqual(b, copy);
   assert.deepEqual(c, cc);
 });
+
+test('shell items seen in the sample: delegate (CFSF), drive in a root item, control panel category', () => {
+  const hex = (s: string) => new Uint8Array(s.match(/../g)!.map((x) => parseInt(x, 16)));
+  // Delegate item with an inner file entry and a 0xBEEF0004 v9 block (MFT 0x0C234A, seq 0x1E).
+  const name = Buffer.from('.claude\0', 'utf16le').toString('hex');
+  const beefBody = '0900' + '0400efbe' + '00000000' + '00000000' + '2e00' + '0000' + '4a230c000000' + '1e00' + '0000000000000000' + '0000' + '00000000' + '00000000' + name;
+  const beef = ((beefBody.length / 2 + 2).toString(16).padStart(4, '0').replace(/(..)(..)/, '$2$1')) + beefBody;
+  const inner = '1800' + '31' + '00' + '00000000' + '5e5dd649' + '1000' + Buffer.from('CLAUDE~1\0\0', 'latin1').toString('hex');
+  const body = '74' + '00' + '1e00' + Buffer.from('CFSF').toString('hex') + inner + beef + '0000';
+  const item = ((body.length / 2 + 2).toString(16).padStart(4, '0').replace(/(..)(..)/, '$2$1')) + body;
+  const drive = '1800' + '1f00' + '2f00' + '10b7a6f51900' + '2f443a5c00' + '00000000000000';
+  const cat = '0c00' + '0100' + '8421de39' + '05000000';
+  const { items, warnings } = parseIdList(hex(drive + item + cat + '0000'));
+  assert.deepEqual(warnings, []);
+  assert.equal(items[0].kind, 'Root folder (drive)');
+  assert.equal(items[0].name, 'D:');
+  assert.equal(items[1].kind, 'Delegate item');
+  assert.equal(items[1].name, '.claude');
+  assert.equal(items[1].mftEntry, 0x0c234a);
+  assert.equal(items[1].mftSeq, 0x1e);
+  assert.equal(items[2].kind, 'Control panel category');
+  assert.equal(items[2].name, 'Category 5');
+});

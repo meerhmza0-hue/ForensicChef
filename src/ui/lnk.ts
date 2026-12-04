@@ -521,7 +521,7 @@ export class LnkApp {
         ['Local base path', li.localBasePath], ['Common path suffix', li.commonPathSuffix], ['Drive type', li.driveType],
         ['Volume serial', li.driveSerial], ['Volume label', li.volumeLabel], ['Network share', li.netName], ['Device name', li.deviceName],
         ['Network provider type', li.netProviderType],
-      ])));
+      ]), h('p', { class: 'muted' }, 'ANSI text in this block is read as Windows-1252 (Western). The file does not record its code page.')));
       const t = l.tracker;
       if (t) boxes.push(h('div', { class: 'dbox' }, h('h3', {}, 'Tracker'), this.kv([
         ['Machine ID', t.machineId], ['Volume droid', t.volumeDroid], ['File droid', t.fileDroid],

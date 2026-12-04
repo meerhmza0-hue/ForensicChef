@@ -8,7 +8,7 @@
  * the version 1 UUID (UTC by the UUID standard); shell item FAT dates have
  * no time zone.
  */
-import { ByteReader, guidAt, hex, latin1, utf16, utf16z } from '../../core/bytes';
+import { ByteReader, guidAt, hex, utf16, utf16z } from '../../core/bytes';
 import { filetimeToString } from '../../core/time';
 import { parsePropStore, type PropValue } from './propstore';
 import { idListPath, parseIdList, type ShellItem } from './shellitems';
@@ -124,9 +124,15 @@ function hotKeyText(v: number): string {
   return [...mods, key].join('+');
 }
 
+/**
+ * ANSI strings are in the writing system's code page, which the file does not
+ * record. They are read as Windows-1252 (Western), which matches LECmd on the
+ * sample (0x99 is the trade mark sign). Plain ASCII reads the same either way.
+ */
+const ansiDecoder = new TextDecoder('windows-1252');
 function asciiZ(b: Uint8Array): string {
   const z = b.indexOf(0);
-  return latin1(z >= 0 ? b.subarray(0, z) : b);
+  return ansiDecoder.decode(z >= 0 ? b.subarray(0, z) : b);
 }
 
 function parseLinkInfo(r: ByteReader, start: number, warnings: string[]): LinkInfo | undefined {
@@ -229,7 +235,7 @@ export function parseLnk(bytes: Uint8Array): LnkParsed {
     const n = r.u16(o);
     const bytesLen = unicode ? n * 2 : n;
     if (o + 2 + bytesLen > r.length) { warnings.push(`String ${key} (${n} characters) runs past the end of the file`); return finish(out, r.length); }
-    (out as unknown as Record<string, string>)[key] = unicode ? utf16(r.slice(o + 2, bytesLen)) : latin1(r.slice(o + 2, bytesLen));
+    (out as unknown as Record<string, string>)[key] = unicode ? utf16(r.slice(o + 2, bytesLen)) : ansiDecoder.decode(r.slice(o + 2, bytesLen));
     o += 2 + bytesLen;
   }
   // Extra data blocks until the terminal block (size < 4).

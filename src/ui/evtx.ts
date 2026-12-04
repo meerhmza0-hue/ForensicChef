@@ -501,7 +501,8 @@ export class EvtxApp {
       const tr = h('tr', { class: r.item?.rec.error ? 'warn' : '' });
       for (const c of cols) {
         const val = this.cell(r, c);
-        tr.append(h('td', { class: c === 'Summary' ? 'mono ev-sum' : 'mono', title: val.length > 60 ? val : undefined }, ...reveal(val.length > 400 ? val.slice(0, 400) + '…' : val)));
+        // Summary is shown in full (john, 2026-12-04); other long cells are cut with a tooltip.
+        tr.append(h('td', { class: c === 'Summary' ? 'mono ev-sum' : 'mono', title: c !== 'Summary' && val.length > 60 ? val : undefined }, ...reveal(val)));
       }
       tbody.append(tr);
       const item = r.item;
@@ -515,7 +516,21 @@ export class EvtxApp {
         if (sub) tbody.append(h('tr', { class: 'ev-detail-row' }, h('td', { colspan: String(cols.length) }, this.detail(v, item, sub))));
       }
     }
-    box.append(h('div', { class: 'table-wrap full' }, h('table', {}, thead, tbody)));
+    const table = h('table', {}, thead, tbody);
+    const wrap = h('div', { class: 'table-wrap full ev-twrap' }, table);
+    // A horizontal scrollbar that stays at the bottom of the screen, kept in step with the table.
+    const inner = h('div', { class: 'ev-hinner' });
+    const hbar = h('div', { class: 'ev-hscroll', 'aria-label': 'Scroll the table sideways' }, inner);
+    let syncing = false;
+    hbar.addEventListener('scroll', () => { if (syncing) { syncing = false; return; } syncing = true; wrap.scrollLeft = hbar.scrollLeft; });
+    wrap.addEventListener('scroll', () => { if (syncing) { syncing = false; return; } syncing = true; hbar.scrollLeft = wrap.scrollLeft; });
+    const size = () => {
+      inner.style.width = `${table.scrollWidth}px`;
+      hbar.classList.toggle('hidden', table.scrollWidth <= wrap.clientWidth + 1);
+    };
+    requestAnimationFrame(size);
+    new ResizeObserver(size).observe(wrap);
+    box.append(wrap, hbar);
     return box;
   }
 

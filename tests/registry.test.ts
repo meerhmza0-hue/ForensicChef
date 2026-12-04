@@ -14,6 +14,8 @@ import { fromBytes, loadEvidence } from '../src/core/loader';
 import { sha256 } from '../src/core/hash';
 import { filetimeToString } from '../src/core/time';
 import type { OpenedArtifact, ResultTable } from '../src/core/plugin';
+import { hashPresent } from '../src/plugins/registry/bookmarks/sam';
+import { hasHidden, revealText, splitHidden } from '../src/core/hidden';
 
 const FIX = join(process.cwd(), 'tests', 'fixtures');
 const load = (n: string) => new Uint8Array(readFileSync(join(FIX, n)));
@@ -203,7 +205,7 @@ test('NTUSER bookmarks', async () => {
 
 test('SYSTEM bookmarks', async () => {
   const [art] = await openAll(['SYSTEM']);
-  const us = bookmark(art, 'system.usbstor').rows[0].cells;
+  const us = bookmark(art, 'system.usbstor').rows.find((r) => r.cells.vendor === 'Kingston')!.cells;
   assert.equal(us.vendor, 'Kingston');
   assert.equal(us.product, 'DataTraveler');
   assert.equal(us.serial, 'ABC123&0');
@@ -216,6 +218,11 @@ test('SYSTEM bookmarks', async () => {
   assert.equal(u.description, 'USB Mass Storage Device');
   const md = bookmark(art, 'system.mounteddevices').rows;
   assert.equal(md.find((r) => r.cells.name === '\\DosDevices\\C:')!.cells.kind, 'MBR disk');
+  assert.equal(md.find((r) => r.cells.name === '\\DosDevices\\T:')!.cells.kind, 'TrueCrypt volume');
+  const card = bookmark(art, 'system.usbstor').rows.find((r) => r.cells.product === 'Multi-Card')!.cells;
+  assert.equal(card.pip, '7&24e8d74f&0');
+  assert.equal(card.mounted, 'F:');
+  assert.ok(!bookmark(art, 'system.usbstor').notes!.some((n) => /0066 \/ 0067/.test(n)), 'no old-system note when a device has 0066');
   assert.equal(bookmark(art, 'system.computername').rows[0].cells.value, 'WORKSTATION-7');
   const tz = bookmark(art, 'system.timezone').rows;
   assert.equal(tz.find((r) => r.cells.property === 'Time zone')!.cells.value, 'Pakistan Standard Time');
@@ -247,6 +254,39 @@ test('SAM bookmarks', async () => {
   assert.equal(u.logins, '17');
   assert.equal(u.failed, '2');
   assert.equal(u.flags, 'Normal user account, Password does not expire');
+  assert.equal(u.password, 'Yes');
+  assert.ok(u.keyWrite);
+  const t = bookmark(art, 'sam.users');
+  assert.equal(t.columns.find((c) => c.key === 'created')!.label, 'Created or last renamed (UTC)');
+  assert.equal(t.rows.find((r) => r.cells.user === 'nopass')!.cells.password, 'No');
+  assert.ok(t.notes!.some((n) => /does not mean the account has no password/.test(n)));
+});
+
+test('SAM password-set check reads only the hash entry sizes', () => {
+  const v = (entryLen: number, blob: Uint8Array) => {
+    const b = new Uint8Array(0xcc + blob.length);
+    const dv = new DataView(b.buffer);
+    dv.setUint32(0xa8, 0, true);
+    dv.setUint32(0xac, entryLen, true);
+    b.set(blob, 0xcc);
+    return b;
+  };
+  const hdr = (rev: number, len: number) => { const x = new Uint8Array(len); new DataView(x.buffer).setUint16(2, rev, true); return x; };
+  assert.equal(hashPresent(v(0x14, hdr(1, 0x14)), 0xa8), 'Yes');
+  assert.equal(hashPresent(v(4, hdr(1, 4)), 0xa8), 'No');
+  assert.equal(hashPresent(v(0x38, hdr(2, 0x38)), 0xa8), 'Yes');
+  assert.equal(hashPresent(v(0x18, hdr(2, 0x18)), 0xa8), 'No');
+  assert.equal(hashPresent(v(0, new Uint8Array(0)), 0xa8), 'No');
+  assert.equal(hashPresent(v(0x14, hdr(7, 0x14)), 0xa8), '', 'unknown revision is not guessed');
+  assert.equal(hashPresent(v(0x40, hdr(2, 0x10)), 0xa8), '', 'entry past the end of V');
+});
+
+test('hidden characters are found and shown as markers', () => {
+  assert.equal(hasHidden('Run'), false);
+  assert.equal(hasHidden('svc\u202Eexe.txt'), true);
+  assert.equal(revealText('a\u00A0b\u202Ec'), 'a\u27e8U+00A0\u27e9b\u27e8U+202E\u27e9c');
+  assert.equal(revealText('line1\nline2\tend'), 'line1\nline2\tend');
+  assert.deepEqual(splitHidden('\u200Bx').map((p) => p.hidden), [true, false]);
 });
 
 test('search finds keys, value names and string data', async () => {
@@ -360,6 +400,8 @@ test('Tier A NTUSER bookmarks', async () => {
   const urls = bookmark(art, 'ntuser.typedurls').rows;
   assert.deepEqual(urls.map((r) => r.cells.url), ['https://example.org/upload', 'C:\\Temp']);
   assert.equal(urls[0].cells.typed, '2022-06-18 04:26:46.0000000');
+  assert.ok(urls[0].cells.lastWrite, 'url1 carries the key last write');
+  assert.equal(urls[1].cells.lastWrite, '');
   const dlg = bookmark(art, 'ntuser.comdlg32').rows;
   assert.equal(dlg.find((r) => r.cells.list === 'Opened / saved')!.cells.path, 'C:\\Evidence\\report final.docx');
   const lv = dlg.find((r) => r.cells.list === 'Last folder per program')!.cells;

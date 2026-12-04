@@ -432,3 +432,6 @@ tr.clickable { cursor: pointer; }
 .pathbar.slim { padding: 6px 16px; }
 .dash table.fixed col.c-note { width: 30%; }
 @media (max-width: 760px) { .pf-explorer { flex-direction: column; } .pf-explorer .side { width: auto; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); resize: none; } }
+
+/* Hidden characters in evidence text (bidi overrides, zero-width, odd spaces) shown as markers. */
+.hidden-char { color: var(--warn); background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 3px; padding: 0 2px; font-family: var(--mono); font-size: 11px; }

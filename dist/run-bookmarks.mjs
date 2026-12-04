@@ -1303,6 +1303,11 @@ function decodeMountedDevice(d) {
   if (d.length === 24 && String.fromCharCode(...d.subarray(0, 8)) === "DMIO:ID:") {
     return { kind: "GPT partition", detail: `Partition GUID ${guidAt(d, 8)}` };
   }
+  if (d.length === 16) {
+    const ascii = String.fromCharCode(...d);
+    const m = /^(TrueCrypt|VeraCrypt)Volume([A-Z])$/.exec(ascii);
+    if (m) return { kind: `${m[1]} volume`, detail: `"${ascii}" (a ${m[1]} volume mounted as ${m[2]}:; where the container is stored is not recorded here)` };
+  }
   const s = regString(d);
   if (/^[\\_?#\w&.{}-]{6,}/.test(s) && /[#\\]/.test(s)) return { kind: "Device path", detail: s };
   return { kind: "Binary", detail: hex(d, 32) };
@@ -1311,15 +1316,22 @@ function mountedMap(ctx) {
   const map = /* @__PURE__ */ new Map();
   const md = ctx.hive.get("MountedDevices");
   if (!md) return map;
+  const add = (k, name) => map.set(k, [...map.get(k) || [], name]);
   for (const v of md.values()) {
     const s = regString(v.data());
-    const m = /USBSTOR#[^#]+#([^#]+)#/i.exec(s);
-    if (!m) continue;
-    const serial = m[1].toUpperCase();
     const name = v.name.replace(/^\\DosDevices\\/i, "").replace(/^\\\?\?\\/, "");
-    map.set(serial, [...map.get(serial) || [], name]);
+    const m = /USBSTOR#[^#]+#([^#]+)#/i.exec(s);
+    if (m) add(`serial:${m[1].toUpperCase()}`, name);
+    const p = /STORAGE#RemovableMedia#(.+?)&RM#/i.exec(s);
+    if (p) add(`pip:${p[1].toUpperCase()}`, name);
   }
   return map;
+}
+function noArrivalNote(rows, what) {
+  if (!rows.length || rows.some((r) => r.cells.lastArrival || r.cells.lastRemoval)) return [];
+  return [
+    `No device here has the last-connected or last-removed properties (0066 / 0067), which Windows 8 and later write, so those columns are empty. On older systems Windows Registry Forensics (ch. 3, citing Rob Lee's tests) uses key last-write times instead: on Windows 7 the USBSTOR device key, on Vista the Enum\\USB device key, as an approximate last connection. The ${what} key last write is in its own column.`
+  ];
 }
 var usbstor = {
   id: "system.usbstor",
@@ -1342,6 +1354,8 @@ var usbstor = {
       }
       for (const dev of cls.subkeys()) {
         const t = deviceTimes(dev);
+        const pip = str(dev, "ParentIdPrefix");
+        const mountedAs = [...mounted.get(`serial:${dev.name.toUpperCase()}`) || [], ...pip ? mounted.get(`pip:${pip.toUpperCase()}`) || [] : []];
         rows.push(
           row(ctx, dev, `${dev.offset}`, {
             vendor: parts.ven || "",
@@ -1349,7 +1363,8 @@ var usbstor = {
             revision: parts.rev || "",
             serial: dev.name,
             friendly: str(dev, "FriendlyName"),
-            mounted: (mounted.get(dev.name.toUpperCase()) || []).join(", "),
+            pip,
+            mounted: mountedAs.join(", "),
             firstInstall: t.firstInstall,
             lastArrival: t.lastArrival,
             lastRemoval: t.lastRemoval,
@@ -1366,6 +1381,7 @@ var usbstor = {
         { key: "revision", label: "Rev" },
         { key: "serial", label: "Serial", mono: true },
         { key: "friendly", label: "Friendly name" },
+        { key: "pip", label: "ParentIdPrefix", mono: true },
         { key: "mounted", label: "Mounted as" },
         { key: "firstInstall", label: "First install (UTC)", mono: true },
         { key: "lastArrival", label: "Last connected (UTC)", mono: true },
@@ -1376,7 +1392,9 @@ var usbstor = {
       [
         `Control set: ${ccs} (from Select\\Current).`,
         'A serial whose second character is "&" was made up by Windows because the device reported none.',
-        "Times come from device properties 0064 (first install), 0066 (last arrival) and 0067 (last removal)."
+        "Times come from device properties 0064 (first install), 0066 (last arrival) and 0067 (last removal).",
+        '"Mounted as" matches MountedDevices by serial, or by ParentIdPrefix for thumb drives. A drive letter is reused by the next device, so it shows only the last device mounted there.',
+        ...noArrivalNote(rows, "USBSTOR device")
       ],
       path
     );
@@ -1432,7 +1450,7 @@ var usb = {
         { key: "lastWrite", label: "Key last write (UTC)", mono: true }
       ],
       rows,
-      [`Control set: ${ccs}.`],
+      [`Control set: ${ccs}.`, ...noArrivalNote(rows, "Enum\\USB device")],
       path
     );
   }
@@ -1920,7 +1938,7 @@ var sourceOs = {
         col("lastWrite", "Key last write (UTC)", true)
       ],
       rows,
-      rows.length ? ["The date in the key name is when the upgrade happened, in the local time of the system."] : ["No Source OS keys: no feature upgrade recorded in this hive."],
+      rows.length ? ["The date in the key name is shown as Windows wrote it. Its time zone is not documented, so it carries no time label."] : ["No Source OS keys: no feature upgrade recorded in this hive."],
       "Setup"
     );
   }
@@ -2150,7 +2168,7 @@ var deviceClasses = {
       "Device classes",
       [col("kind", "Interface class"), col("device", "Device", true), col("instance", "Device instance", true), col("lastWrite", "Key last write (UTC)", true)],
       rows,
-      [`Control set: ${ccs}. Only storage, portable, USB and Bluetooth interface classes are listed; every class is in the tree. Last write often reflects the first time the device was connected.`],
+      [`Control set: ${ccs}. Only storage, portable, USB and Bluetooth interface classes are listed; every class is in the tree. For disk and volume interfaces, the key last write is the first time the device was connected during the most recent boot session, not the first time ever (Windows Registry Forensics, ch. 3, citing Rob Lee's tests).`],
       path
     );
   }
@@ -3150,9 +3168,23 @@ var typedUrls = {
     const vals = k.values().filter((v) => /^url\d+$/i.test(v.name)).sort((a, b) => Number(a.name.slice(3)) - Number(b.name.slice(3)));
     const rows = vals.map((v) => {
       const t = times?.value(v.name)?.data();
-      return row(ctx, k, v.name, { value: v.name, url: str(k, v.name), typed: t && t.length >= 8 ? filetimeToString(filetimeFromBytes(t)) : "" }, v.name);
+      return row(ctx, k, v.name, {
+        value: v.name,
+        url: str(k, v.name),
+        typed: t && t.length >= 8 ? filetimeToString(filetimeFromBytes(t)) : "",
+        lastWrite: v.name.toLowerCase() === "url1" ? lastWrite(k) : ""
+      }, v.name);
     });
-    return table("TypedURLs", [col("value", "Value"), col("url", "URL / path", true), col("typed", "Typed (UTC)", true)], rows, ["url1 is the most recent. Times come from TypedURLsTime (Windows 8 and later)."], path);
+    return table(
+      "TypedURLs",
+      [col("value", "Value"), col("url", "URL / path", true), col("typed", "Typed (UTC)", true), col("lastWrite", "Key last write (UTC)", true)],
+      rows,
+      [
+        'url1 is the most recent. "Typed" comes from TypedURLsTime (Windows 8 and later).',
+        "The key last write is shown on url1 only: when nothing else changed the key, it is when url1 was typed (Windows Registry Forensics, ch. 4). Some malware also writes to this key."
+      ],
+      path
+    );
   }
 };
 function exeAndPidl(d) {
@@ -3598,6 +3630,18 @@ function samTime(v, o) {
   if (t === 0n || t === NEVER) return "Never";
   return filetimeToString(t);
 }
+function hashPresent(v, entry) {
+  if (v.length < entry + 8) return "";
+  const dv2 = new DataView(v.buffer, v.byteOffset, v.byteLength);
+  const off = dv2.getUint32(entry, true) + 204;
+  const len = dv2.getUint32(entry + 4, true);
+  if (len === 0) return "No";
+  if (len < 4 || off + len > v.length) return "";
+  const rev = dv2.getUint16(off + 2, true);
+  if (rev === 1) return len >= 20 ? "Yes" : "No";
+  if (rev === 2) return len > 24 ? "Yes" : "No";
+  return "";
+}
 function vString(v, entry) {
   if (v.length < entry + 8) return "";
   const dv2 = new DataView(v.buffer, v.byteOffset, v.byteLength);
@@ -3641,6 +3685,8 @@ var users = {
           fullName: vString(v, 24),
           comment: vString(v, 36),
           created: created.get(rid) || "",
+          keyWrite: lastWrite(u),
+          password: hashPresent(v, 168),
           lastLogin: samTime(fv, 8),
           pwdLastSet: samTime(fv, 24),
           expires: samTime(fv, 32),
@@ -3658,7 +3704,9 @@ var users = {
         { key: "user", label: "User name" },
         { key: "fullName", label: "Full name" },
         { key: "comment", label: "Comment" },
-        { key: "created", label: "Created (UTC)", mono: true },
+        { key: "created", label: "Created or last renamed (UTC)", mono: true },
+        { key: "keyWrite", label: "User key last write (UTC)", mono: true },
+        { key: "password", label: "Password set" },
         { key: "lastLogin", label: "Last login (UTC)", mono: true },
         { key: "pwdLastSet", label: "Password last set (UTC)", mono: true },
         { key: "expires", label: "Account expires", mono: true },
@@ -3670,7 +3718,9 @@ var users = {
       rows,
       [
         "Times come from the F value; names and comments from the V value.",
-        '"Created" is the last-write time of the Names\\<user> key, which is usually set when the account is made.',
+        '"Created or last renamed" is the last-write time of the Names\\<user> key. That key is named after the account, so renaming the account gives it a new key and this time becomes the rename time. A rename also updates the user key last write (Windows Registry Forensics, ch. 3); compare it with the ProfileList key in SOFTWARE.',
+        '"Password set" says only whether an NT password hash is stored (Yes / No); the hash itself is never read out.',
+        '"Password not required" means password length and complexity policy does not apply to the account. It does not mean the account has no password.',
         "Password hashes are not extracted."
       ],
       path

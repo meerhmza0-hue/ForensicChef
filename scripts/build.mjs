@@ -115,3 +115,8 @@ await build({
   logLevel: 'error',
 });
 console.log('dist/compare-lecmd.mjs');
+
+for (const name of ['compare-evtxecmd', 'dump-evtx']) {
+  await build({ entryPoints: [`tools/${name}.ts`], bundle: true, platform: 'node', format: 'esm', target: 'node18', outfile: `dist/${name}.mjs`, logLevel: 'error' });
+  console.log(`dist/${name}.mjs`);
+}

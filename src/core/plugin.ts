@@ -200,7 +200,7 @@ export interface ArtifactPlugin {
    * panes. 'by-app': app list first, used by SRUM. 'dashboard': Dashboard and
    * Data tabs, used by Amcache.
    */
-  layout?: 'explorer' | 'by-app' | 'dashboard' | 'ntfs' | 'disk' | 'prefetch' | 'recyclebin' | 'lnk';
+  layout?: 'explorer' | 'by-app' | 'dashboard' | 'ntfs' | 'disk' | 'prefetch' | 'recyclebin' | 'lnk' | 'evtx';
   /**
    * Look at the batch and claim the files this plugin can open. Claimed
    * files are removed from the batch before the next plugin looks.

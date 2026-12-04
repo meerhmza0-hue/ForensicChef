@@ -469,3 +469,57 @@ test('ShimCache decoder handles the Windows 7 64-bit and 8.1 formats', async () 
 function u16le(n: number) { const b = Buffer.alloc(2); b.writeUInt16LE(n); return b; }
 function u32le(n: number) { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; }
 function u64le(n: bigint) { const b = Buffer.alloc(8); b.writeBigUInt64LE(n); return b; }
+
+test('Persistence bookmarks (handbook batch A)', async () => {
+  const [sw, sys, nu] = await openAll(['SOFTWARE', 'SYSTEM', 'NTUSER.DAT']);
+  // Shim databases: Custom joined to InstalledSDB, orphan database listed too.
+  const sdb = bookmark(sw, 'software.shimdb').rows;
+  assert.equal(sdb.length, 2);
+  assert.deepEqual([sdb[0].cells.program, sdb[0].cells.path, sdb[0].cells.description, sdb[0].tone], ['notepad.exe', 'C:\\Windows\\AppPatch\\Custom\\evil.sdb', 'Fix it', 'warn']);
+  assert.equal(sdb[0].cells.installed, '2022-06-18 04:26:51.0000000');
+  assert.equal(sdb[1].cells.path, 'C:\\Windows\\AppPatch\\Custom\\orphan.sdb');
+  const sdbCol = bookmark(sw, 'software.shimdb').columns.find((c) => c.key === 'installed')!;
+  assert.ok(!/\((utc|local|no time zone)/i.test(sdbCol.label), 'install stamp carries no time zone claim');
+  // AppInit_DLLs.
+  const ai = bookmark(sw, 'software.appinit').rows;
+  assert.equal(ai.find((r) => r.cells.setting.startsWith('AppInit_DLLs'))!.cells.value, 'C:\\Windows\\Temp\\hook.dll');
+  assert.equal(ai.find((r) => r.cells.setting.startsWith('LoadAppInit_DLLs'))!.cells.value, '1 (Yes)');
+  // Winlogon Notify.
+  const nt = bookmark(sw, 'software.winlogonnotify').rows[0].cells;
+  assert.deepEqual([nt.name, nt.dll, nt.events], ['evilnotify', 'C:\\Windows\\Temp\\n.dll', 'Logon=WLEventLogon']);
+  // Shell extensions joined to CLSID, path-less first and flagged.
+  const se = bookmark(sw, 'software.shellext').rows;
+  assert.deepEqual(se.map((r) => [r.cells.dll, r.cells.explicit, r.tone ?? '']), [['ntshrui.dll', 'No', 'warn'], ['C:\\Windows\\System32\\shdocvw.dll', 'Yes', '']]);
+  assert.equal(se[1].cells.name, 'Full path extension');
+  // BHO.
+  const b = bookmark(sw, 'software.bho').rows[0].cells;
+  assert.deepEqual([b.name, b.dll], ['Toolbar Helper', 'C:\\ProgramData\\tb\\bho.dll']);
+  // Svchost.
+  const sv = bookmark(sw, 'software.svchost').rows.find((r) => r.cells.group === 'netsvcs')!.cells;
+  assert.deepEqual([sv.services, sv.count], ['BITS, EvilSvc', '2']);
+  // Run key note for "!" RunOnce.
+  assert.ok((bookmark(nu, 'ntuser.run').notes ?? []).some((n) => n.includes('starts with "!"') && n.startsWith('At least one')));
+  assert.ok(!(bookmark(sw, 'software.run').notes ?? []).some((n) => n.startsWith('At least one')));
+  // NTUSER load/run.
+  const lr = bookmark(nu, 'ntuser.loadrun').rows;
+  assert.deepEqual(lr.map((r) => [r.cells.name, r.cells.value, r.tone ?? '']), [['load', 'C:\\Users\\u\\AppData\\load.exe', 'warn'], ['run', '', '']]);
+  // LEGACY_*.
+  const lg = bookmark(sys, 'system.legacy').rows[0].cells;
+  assert.deepEqual([lg.name, lg.service, lg.first, lg.last], ['EVILSVC', 'EvilSvc', '2022-06-18 04:26:40.5000000', '2022-06-18 04:26:52.0000000']);
+  // Persistent routes.
+  const rt = bookmark(sys, 'system.routes').rows[0].cells;
+  assert.deepEqual([rt.dest, rt.mask, rt.gateway, rt.metric], ['10.9.0.0', '255.255.0.0', '192.168.1.254', '1']);
+  // Services diff: changed image path, only-in-current, only-in-other.
+  const d = bookmark(sys, 'system.servicesdiff').rows;
+  const img = d.find((r) => r.cells.service === 'EvilSvc' && r.cells.field === 'Image path')!;
+  assert.deepEqual([img.cells.change, img.cells.current, img.cells.other, img.tone], ['Changed', 'C:\\Windows\\Temp\\svc.exe', 'C:\\Windows\\System32\\good.exe', 'warn']);
+  assert.equal(d.find((r) => r.cells.service === 'EvilSvc' && r.cells.field === 'Start')!.cells.other, '3');
+  assert.ok(d.some((r) => r.cells.service === 'OldSvc' && r.cells.change === 'Only in ControlSet002'));
+  assert.ok(d.some((r) => r.cells.service === 'bam' && r.cells.change === 'Only in ControlSet001'));
+  // Every row links into the tree.
+  for (const art of [sw, sys, nu]) {
+    for (const bm of art.bookmarks().filter((x) => /shimdb|appinit|winlogonnotify|shellext|bho|svchost|legacy|routes|servicesdiff|loadrun/.test(x.id))) {
+      for (const r of bm.run().rows) assert.ok(art.findNode(r.goto!.nodeId), `${bm.id} ${r.key}`);
+    }
+  }
+});

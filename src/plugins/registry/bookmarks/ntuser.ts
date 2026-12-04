@@ -212,6 +212,14 @@ export function runKeyRows(ctx: BookmarkCtx, paths: string[]): { rows: Row[]; fo
   return { rows, found };
 }
 
+/** Notes for Run key tables (Ch. 4, KB 137367). */
+export function runNotes(rows: Row[], found: string[]): string[] {
+  if (!found.length) return ['No Run keys found in this hive.'];
+  const notes = ['RunOnce values are deleted after they run. A RunOnce value whose name starts with "!" is kept, so it runs at every logon like a Run value (Ch. 4).'];
+  if (rows.some((r) => /RunOnce$/i.test(r.cells.key) && r.cells.name.startsWith('!'))) notes.push('At least one RunOnce value here starts with "!".');
+  return notes;
+}
+
 export const RUN_COLUMNS = [
   { key: 'key', label: 'Key' },
   { key: 'name', label: 'Name' },
@@ -233,7 +241,7 @@ const runKeys: BookmarkDef = {
       `${base}\\Policies\\Explorer\\Run`,
       `Software\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Run`,
     ]);
-    return table('Run keys (user)', RUN_COLUMNS, rows, found.length ? [] : ['No Run keys found in this hive.']);
+    return table('Run keys (user)', RUN_COLUMNS, rows, runNotes(rows, found));
   },
 };
 

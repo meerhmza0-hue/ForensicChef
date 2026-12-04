@@ -350,6 +350,7 @@ def build_ntuser():
         ('Environment', [], []),
         ('Software', [], [('Microsoft', [], [('Windows', [], [('CurrentVersion', [], [
             ('Run', [('Updater', 1, sz('C:\\Users\\u\\AppData\\upd.exe'))], []),
+            ('RunOnce', [('!Keep', 1, sz('C:\\Users\\u\\AppData\\keep.exe'))], []),
             ('Explorer', [], [
                 ('RecentDocs', [
                     ('MRUListEx', 3, mru(1, 0)),
@@ -378,6 +379,7 @@ def build_ntuser():
                 ('User Shell Folders', [('Desktop', 2, sz('%USERPROFILE%\\Desktop')), ('Personal', 2, sz('\\\\fileserver\\home\\docs'))], []),
             ]),
         ])]),
+            ('Windows NT', [], [('CurrentVersion', [], [('Windows', [('load', 1, sz('C:\\Users\\u\\AppData\\load.exe')), ('run', 1, sz(''))], [])])]),
             ('Internet Explorer', [], [
                 ('TypedURLs', [('url1', 1, sz('https://example.org/upload')), ('url2', 1, sz('C:\\Temp'))], []),
                 ('TypedURLsTime', [('url1', 3, qw(FT + 60000000)), ('url2', 3, qw(FT))], []),
@@ -439,6 +441,7 @@ def build_system():
                 ('Lsa', [('DisableRestrictedAdmin', 4, dw(0))], []),
             ]),
             ('Enum', [], [
+                ('Root', [], [('LEGACY_EVILSVC', [], [('0000', [('Service', 1, sz('EvilSvc')), ('DeviceDesc', 1, sz('Evil Service'))], [], FT + 120000000)], FT + 5000000)]),
                 ('USBSTOR', [], [('Disk&Ven_Kingston&Prod_DataTraveler&Rev_1.00', [], [
                     ('ABC123&0', [('FriendlyName', 1, sz('Kingston DataTraveler USB Device'))], [props]),
                 ]), ('Disk&Ven_Generic-&Prod_Multi-Card&Rev_1.00', [], [
@@ -458,6 +461,7 @@ def build_system():
                 ('LanmanServer', [], [('Shares', [('Loot', 7, sz('CSCFlags=0') + sz('MaxUses=4294967295') + sz('Path=C:\\Loot') + sz('Permissions=0') + sz('Type=0') + b'\0\0')], [])]),
                 ('BTHPORT', [], [('Parameters', [], [('Devices', [], [('a1b2c3d4e5f6', [('Name', 3, b'Galaxy Buds\0'), ('LastSeen', 11, qw(FT + 10000000))], [])])])]),
                 ('Tcpip', [], [('Parameters', [('Hostname', 1, sz('workstation-7'))], [
+                ('PersistentRoutes', [('10.9.0.0,255.255.0.0,192.168.1.254,1', 1, sz(''))], []),
                 ('Interfaces', [], [('{11111111-2222-3333-4444-555555555555}', [
                     ('EnableDHCP', 4, struct.pack('<I', 1)),
                     ('DhcpIPAddress', 1, sz('192.168.1.20')),
@@ -466,6 +470,10 @@ def build_system():
                 ], [])]),
             ])])]),
         ]),
+        ('ControlSet002', [], [('Services', [], [
+            ('EvilSvc', [('ImagePath', 2, sz('C:\\Windows\\System32\\good.exe')), ('Start', 4, dw(3)), ('Type', 4, dw(0x10))], []),
+            ('OldSvc', [('ImagePath', 2, sz('C:\\old.exe')), ('Start', 4, dw(2))], []),
+        ])]),
     ])
     return b.finish(tree(b, spec, root=True), name='SYSTEM')
 
@@ -476,12 +484,23 @@ def build_software():
     acts = task_actions('C:\\Windows\\Temp\\beacon.exe', '-silent')
     sid = 'S-1-5-21-1-2-3-1001'
     spec = ('ROOT', [], [
-        ('Classes', [], []),
+        ('Classes', [], [('CLSID', [], [
+            ('{AAAA0001-0000-0000-0000-000000000001}', [('', 1, sz('Path-less extension'))], [('InprocServer32', [('', 2, sz('ntshrui.dll'))], [])]),
+            ('{AAAA0002-0000-0000-0000-000000000002}', [('', 1, sz('Full path extension'))], [('InprocServer32', [('', 2, sz('C:\\Windows\\System32\\shdocvw.dll'))], [])]),
+            ('{BBBB0001-0000-0000-0000-000000000001}', [('', 1, sz('Toolbar Helper'))], [('InprocServer32', [('', 2, sz('C:\\ProgramData\\tb\\bho.dll'))], [])]),
+        ])]),
         ('Microsoft', [], [
             ('Windows', [], [('CurrentVersion', [], [
                 ('Run', [('SecurityHealth', 2, sz('%windir%\\system32\\SecurityHealthSystray.exe'))], []),
                 ('Authentication', [], [('LogonUI', [('LastLoggedOnUser', 1, sz('.\\analyst')), ('LastLoggedOnUserSID', 1, sz(sid))], [])]),
-                ('Explorer', [], [('StartupApproved', [], [('Run', [('SecurityHealth', 3, dw(6) + qw(0))], [])])]),
+                ('Explorer', [], [
+                    ('StartupApproved', [], [('Run', [('SecurityHealth', 3, dw(6) + qw(0))], [])]),
+                    ('Browser Helper Objects', [], [('{BBBB0001-0000-0000-0000-000000000001}', [], [])]),
+                ]),
+                ('Shell Extensions', [], [('Approved', [
+                    ('{AAAA0001-0000-0000-0000-000000000001}', 1, sz('Sharing extension')),
+                    ('{AAAA0002-0000-0000-0000-000000000002}', 1, sz('')),
+                ], [])]),
                 ('Uninstall', [], [('{APP-1}', [
                     ('DisplayName', 1, sz('7-Zip 23.01')),
                     ('DisplayVersion', 1, sz('23.01')),
@@ -502,7 +521,18 @@ def build_software():
                     ('LocalProfileLoadTimeLow', 4, dw(FT & 0xFFFFFFFF)),
                     ('LocalProfileLoadTimeHigh', 4, dw(FT >> 32)),
                 ], [])]),
-                ('Winlogon', [('Shell', 1, sz('explorer.exe, evil.exe')), ('AutoAdminLogon', 1, sz('1')), ('DefaultPassword', 1, sz('hunter2'))], []),
+                ('Winlogon', [('Shell', 1, sz('explorer.exe, evil.exe')), ('AutoAdminLogon', 1, sz('1')), ('DefaultPassword', 1, sz('hunter2'))], [
+                    ('Notify', [], [('evilnotify', [('DllName', 2, sz('C:\\Windows\\Temp\\n.dll')), ('Logon', 1, sz('WLEventLogon')), ('Impersonate', 4, dw(1))], [])]),
+                ]),
+                ('Windows', [('AppInit_DLLs', 1, sz('C:\\Windows\\Temp\\hook.dll')), ('LoadAppInit_DLLs', 4, dw(1))], []),
+                ('Svchost', [('netsvcs', 7, sz('BITS') + sz('EvilSvc') + b'\0\0'), ('LocalService', 7, sz('nsi') + b'\0\0')], []),
+                ('AppCompatFlags', [], [
+                    ('Custom', [], [('notepad.exe', [('{11112222-3333-4444-5555-666677778888}.sdb', 11, qw(FT))], [])]),
+                    ('InstalledSDB', [], [
+                        ('{11112222-3333-4444-5555-666677778888}', [('DatabasePath', 2, sz('C:\\Windows\\AppPatch\\Custom\\evil.sdb')), ('DatabaseDescription', 1, sz('Fix it')), ('DatabaseInstallTimeStamp', 11, qw(FT + 110000000))], []),
+                        ('{99998888-0000-0000-0000-000000000000}', [('DatabasePath', 2, sz('C:\\Windows\\AppPatch\\Custom\\orphan.sdb'))], []),
+                    ]),
+                ]),
                 ('Image File Execution Options', [], [('sethc.exe', [('Debugger', 1, sz('C:\\Windows\\System32\\cmd.exe'))], []), ('notepad.exe', [], [])]),
                 ('NetworkList', [], [
                     ('Profiles', [], [('{PROFILE-1}', [

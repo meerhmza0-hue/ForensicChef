@@ -91,6 +91,29 @@ const recentDocs: BookmarkDef = {
   },
 };
 
+/**
+ * Settings that stop or change UserAssist recording (Ch. 4, MS KB 292504).
+ * They do not exist by default, so a note appears only when one is present.
+ */
+function userAssistSettingNotes(ctx: BookmarkCtx): string[] {
+  const notes: string[] = [];
+  const settings = ctx.hive.get(`${EXPLORER}\\UserAssist\\Settings`);
+  const pol = ctx.hive.get('Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer');
+  const val = (k: RegKey | undefined, n: string) => {
+    const v = k?.value(n);
+    if (!v) return undefined;
+    const d = v.data();
+    return d.length >= 4 ? new DataView(d.buffer, d.byteOffset, 4).getUint32(0, true) : undefined;
+  };
+  const noLog = val(settings, 'NoLog');
+  const noEnc = val(settings, 'NoEncrypt');
+  const noInst = val(pol, 'NoInstrumentation');
+  if (noLog !== undefined) notes.push(`UserAssist\\Settings NoLog = ${noLog}. When it is 1, UserAssist recording is turned off, so missing entries may be due to this setting rather than deletion (Ch. 4). Settings key last write (UTC) ${lastWrite(settings)}.`);
+  if (noEnc !== undefined) notes.push(`UserAssist\\Settings NoEncrypt = ${noEnc}. When it is 1, new entries are stored without ROT13, so their names will look scrambled here; the raw value name is in the tree (Ch. 4).`);
+  if (noInst !== undefined) notes.push(`Policies\\Explorer NoInstrumentation = ${noInst}. When it is 1, Windows does not remember programs run, paths followed or documents used (MS KB 292504, Ch. 4). Key last write (UTC) ${lastWrite(pol)}.`);
+  return notes;
+}
+
 const userAssist: BookmarkDef = {
   id: 'ntuser.userassist',
   section: 'Execution',
@@ -151,6 +174,7 @@ const userAssist: BookmarkDef = {
       [
         'Value names are ROT13-decoded. Known folder GUIDs are shown as their usual paths.',
         'Run count is the number exactly as stored. In the older 16-byte format (XP/Vista) the counter is commonly read as stored minus 5; that adjustment is not applied here.',
+        ...userAssistSettingNotes(ctx),
       ],
       path,
     );

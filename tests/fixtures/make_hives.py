@@ -351,6 +351,8 @@ def build_ntuser():
         ('Software', [], [('Microsoft', [], [('Windows', [], [('CurrentVersion', [], [
             ('Run', [('Updater', 1, sz('C:\\Users\\u\\AppData\\upd.exe'))], []),
             ('RunOnce', [('!Keep', 1, sz('C:\\Users\\u\\AppData\\keep.exe'))], []),
+            ('Applets', [], [('Paint', [], [('Recent File List', [('File1', 1, sz('C:\\Users\\u\\Pictures\\new.png')), ('File2', 1, sz('C:\\Users\\u\\Pictures\\old.png'))], [])])]),
+            ('Policies', [], [('Explorer', [('NoInstrumentation', 4, dw(1))], [])]),
             ('Explorer', [], [
                 ('RecentDocs', [
                     ('MRUListEx', 3, mru(1, 0)),
@@ -361,7 +363,7 @@ def build_ntuser():
                 ('WordWheelQuery', [('MRUListEx', 3, mru(0)), ('0', 3, sz('secret plans'))], []),
                 ('UserAssist', [], [('{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}', [], [
                     ('Count', [(exe, 3, bytes(ua))], []),
-                ])]),
+                ]), ('Settings', [('NoLog', 4, dw(1))], [])]),
                 ('RunMRU', [('MRUList', 1, sz('ba')), ('a', 1, sz('cmd\\1')), ('b', 1, sz('powershell -ep bypass\\1'))], []),
                 ('ComDlg32', [], [
                     ('OpenSavePidlMRU', [], [('docx', [('MRUListEx', 3, mru(0)), ('0', 3, osp_pidl)], [])]),
@@ -379,8 +381,12 @@ def build_ntuser():
                 ('User Shell Folders', [('Desktop', 2, sz('%USERPROFILE%\\Desktop')), ('Personal', 2, sz('\\\\fileserver\\home\\docs'))], []),
             ]),
         ])]),
+            ('Search Assistant', [], [('ACMru', [], [('5603', [('000', 1, sz('passwords.xls')), ('001', 1, sz('budget'))], [])])]),
             ('Windows NT', [], [('CurrentVersion', [], [('Windows', [('load', 1, sz('C:\\Users\\u\\AppData\\load.exe')), ('run', 1, sz(''))], [])])]),
             ('Internet Explorer', [], [
+                ('LowRegistry', [], [('Audio', [], [('PolicyConfig', [], [('PropertyStore', [], [
+                    ('4b799061_0', [('', 1, sz('{0.0.0.00000000}.{e64c029e-480d-424c-a775-2fd663e1442f}|\\Device\\TrueCryptVolumeP\\Tor\\App\\Firefox\\firefox.exe%b{00000000-0000-0000-0000-000000000000}'))], []),
+                ])])])]),
                 ('TypedURLs', [('url1', 1, sz('https://example.org/upload')), ('url2', 1, sz('C:\\Temp'))], []),
                 ('TypedURLsTime', [('url1', 3, qw(FT + 60000000)), ('url2', 3, qw(FT))], []),
             ]),
@@ -388,7 +394,7 @@ def build_ntuser():
                 ('Default', [('MRU0', 1, sz('10.0.0.5')), ('MRU1', 1, sz('dc01.corp.local'))], []),
                 ('Servers', [], [('10.0.0.5', [('UsernameHint', 1, sz('CORP\\admin'))], [])]),
             ]),
-            ('Office', [], [('16.0', [], [
+            ('Office', [], [('Word', [], [('Addins', [], [('Evil.Connect', [('FriendlyName', 1, sz('Evil Connect')), ('LoadBehavior', 4, dw(3))], [])])]), ('16.0', [], [
                 ('Word', [], [
                     ('User MRU', [], [('LiveId_ABC', [], [('File MRU', [('Item 1', 1, sz('[F00000000][T01D8836A1C9D8000][O00000000]*C:\\Users\\u\\Documents\\plan.docx'))], [])])]),
                     ('Security', [], [('Trusted Documents', [], [('TrustRecords', [
@@ -399,6 +405,12 @@ def build_ntuser():
             ])]),
         ]),
             ('Sysinternals', [], [('PsExec', [('EulaAccepted', 4, dw(1))], [])]),
+            ('Adobe', [], [('Acrobat Reader', [], [('DC', [], [('AVGeneral', [], [('cRecentFiles', [], [
+                ('c1', [('tDIText', 3, b'/C/Users/u/Downloads/invoice.pdf'), ('tFileName', 3, b'invoice.pdf'), ('uPageCount', 4, dw(3)), ('uFileSize', 4, dw(52011)), ('sDate', 3, b"D:20240301091500+05'00'")], []),
+                ('c2', [('tDIText', 3, '/C/Users/u/old.pdf'.encode('utf-16-le')), ('sDate', 3, b'D:20240201080000Z')], []),
+                ('c10', [('tDIText', 3, b'/C/x.pdf'), ('sDate', 3, b'D:20240101')], []),
+            ])])])])]),
+            ('RealVNC', [], [('vncviewer', [], [('MRU', [('00', 1, sz('10.0.0.9:1')), ('Order', 3, b'\x00')], [])])]),
         ]),
     ])
     return b.finish(tree(b, spec, root=True), name='NTUSER.DAT')
@@ -484,6 +496,9 @@ def build_software():
     acts = task_actions('C:\\Windows\\Temp\\beacon.exe', '-silent')
     sid = 'S-1-5-21-1-2-3-1001'
     spec = ('ROOT', [], [
+        ('LANDesk', [], [('ManagementSuite', [], [('WinClient', [], [('SoftwareMonitoring', [], [('MonitorLog', [], [
+            ('C:/Tools/nc.exe', [('Current User', 1, sz('CORP\\admin')), ('First Started', 3, qw(FT)), ('Last Started', 3, qw(FT + 130000000)), ('Total Runs', 4, dw(4)), ('Total Duration', 4, dw(120))], []),
+        ])])])])]),
         ('Classes', [], [('CLSID', [], [
             ('{AAAA0001-0000-0000-0000-000000000001}', [('', 1, sz('Path-less extension'))], [('InprocServer32', [('', 2, sz('ntshrui.dll'))], [])]),
             ('{AAAA0002-0000-0000-0000-000000000002}', [('', 1, sz('Full path extension'))], [('InprocServer32', [('', 2, sz('C:\\Windows\\System32\\shdocvw.dll'))], [])]),
@@ -508,14 +523,17 @@ def build_software():
                     ('InstallDate', 1, sz('20240105')),
                 ], [])]),
             ])]),
+            ('Office', [], [('Excel', [], [('Addins', [], [('Machine.Addin', [('LoadBehavior', 4, dw(2)), ('Manifest', 1, sz('file:///C:/addins/m.vsto|vstolocal'))], [])])])]),
             ('Windows Defender', [], [('Exclusions', [], [('Paths', [('C:\\Windows\\Temp', 4, dw(0))], [])])]),
             ('Windows NT', [], [('CurrentVersion', [
                 ('ProductName', 1, sz('Windows 10 Pro')),
+                ('CSDVersion', 1, sz('Service Pack 1')),
                 ('CurrentBuild', 1, sz('22631')),
                 ('DisplayVersion', 1, sz('23H2')),
                 ('InstallDate', 4, struct.pack('<I', 1700000000)),
                 ('RegisteredOwner', 1, sz('john')),
             ], [
+                ('NetworkCards', [], [('7', [('ServiceName', 1, sz('{11111111-2222-3333-4444-555555555555}')), ('Description', 1, sz('Intel(R) PRO/1000 MT'))], [])]),
                 ('ProfileList', [], [(sid, [
                     ('ProfileImagePath', 2, sz('C:\\Users\\analyst')),
                     ('LocalProfileLoadTimeLow', 4, dw(FT & 0xFFFFFFFF)),
@@ -587,18 +605,50 @@ def sam_user(rid, uname, full, nt_blob, lm_blob=b'\x00\x00\x01\x00'):
     return bytes(f), bytes(v + data)
 
 
+def sid_bytes(auth, *subs):
+    return struct.pack('<BB', 1, len(subs)) + auth.to_bytes(6, 'big') + b''.join(struct.pack('<I', x) for x in subs)
+
+
+def alias_c(rid, name, comment, sids):
+    nb, cb, mb = name.encode('utf-16-le'), comment.encode('utf-16-le'), b''.join(sids)
+    hdr = bytearray(0x34)
+    struct.pack_into('<I', hdr, 0, rid)
+    struct.pack_into('<II', hdr, 0x10, 0, len(nb))
+    struct.pack_into('<II', hdr, 0x1C, len(nb), len(cb))
+    struct.pack_into('<III', hdr, 0x28, len(nb) + len(cb), len(mb), len(sids))
+    return bytes(hdr) + nb + cb + mb
+
+
 def build_sam():
-    b = Builder(hbin_pages=4)
+    b = Builder(hbin_pages=6)
     # analyst: AES-style NT hash blob (revision 2, 24-byte header + 32 bytes) = a hash is stored.
     f1, v1 = sam_user(1001, 'analyst', 'Case Analyst', struct.pack('<HHI', 0, 2, 0x10) + bytes(16) + b'\x11' * 32)
     # nopass: RC4-style blob with only its 4-byte header = no hash.
     f2, v2 = sam_user(1002, 'nopass', '', struct.pack('<HH', 0, 1))
-    spec = ('ROOT', [], [('SAM', [], [('Domains', [], [('Account', [], [('Users', [], [
-        ('000003E9', [('F', 3, f1), ('V', 3, v1)], []),
+    admins = alias_c(0x220, 'Administrators', 'Admins', [sid_bytes(5, 21, 1, 2, 3, 500), sid_bytes(5, 21, 1, 2, 3, 1001), sid_bytes(5, 21, 9, 9, 9, 1105)])
+    rdu = alias_c(0x22B, 'Remote Desktop Users', '', [])
+    spec = ('ROOT', [], [('SAM', [], [('Domains', [], [('Builtin', [], [('Aliases', [], [
+        ('00000220', [('C', 3, admins)], []),
+        ('0000022B', [('C', 3, rdu)], []),
+    ])]), ('Account', [('V', 3, bytes(0x40) + sid_bytes(5, 21, 1, 2, 3))], [('Users', [], [
+        ('000003E9', [('F', 3, f1), ('V', 3, v1), ('UserPasswordHint', 3, 'my dog'.encode('utf-16-le') + b'\0\0')], []),
         ('000003EA', [('F', 3, f2), ('V', 3, v2)], []),
         ('Names', [], [('analyst', [('', 0x3E9, b'')], []), ('nopass', [('', 0x3EA, b'')], [])]),
     ])])])])])
-    return b.finish(tree(b, spec, root=True), name='SAM')
+    root = tree(b, spec, root=True)
+    # A deleted user (RID 1003, "olduser") left in free cells.
+    f3, v3 = sam_user(1003, 'olduser', 'Removed Account', struct.pack('<HH', 0, 1))
+    vf, vv = b.vk('F', 3, f3), b.vk('V', 3, v3)
+    vl = b.alloc(struct.pack('<II', vf, vv))
+    body = struct.pack('<2sHQ' + 'I' * 15 + 'HH', b'nk', 0x20, FT + 140000000, 0, root, 0, 0, NONE, NONE, 2, vl,
+                       NONE, NONE, 0, 0, 0, 0, 0, len(b'000003EB'), 0) + b'000003EB'
+    b.free(body)
+    for vk in (vf, vv):
+        doff = struct.unpack_from('<I', b.data, vk + 4 + 8)[0]
+        for off in (vk, doff):
+            struct.pack_into('<i', b.data, off, -struct.unpack_from('<i', b.data, off)[0])
+    struct.pack_into('<i', b.data, vl, -struct.unpack_from('<i', b.data, vl)[0])
+    return b.finish(root, name='SAM')
 
 if __name__ == '__main__':
     main()

@@ -523,3 +523,54 @@ test('Persistence bookmarks (handbook batch A)', async () => {
     }
   }
 });
+
+test('User activity and account bookmarks (handbook batch B)', async () => {
+  const [nu, sw, sam] = await openAll(['NTUSER.DAT', 'SOFTWARE', 'SAM']);
+  // Adobe: c1, c2, c10 in numeric order; sDate tagged by its own text.
+  const ad = bookmark(nu, 'ntuser.adobe').rows;
+  assert.deepEqual(ad.map((r) => r.cells.entry), ['c1', 'c2', 'c10']);
+  assert.deepEqual([ad[0].cells.file, ad[0].cells.pages, ad[0].cells.size, ad[0].cells.sDate], ['/C/Users/u/Downloads/invoice.pdf', '3', '52011', "D:20240301091500+05'00'"]);
+  assert.equal(ad[1].cells.file, '/C/Users/u/old.pdf', 'UTF-16 text in a binary value');
+  assert.deepEqual(ad.map((r) => r.cellTz?.sDate), ['offset', 'utc', 'none']);
+  // Paint MRU: File1 newest, key time on that row only.
+  const ap = bookmark(nu, 'ntuser.applets').rows;
+  assert.deepEqual(ap.map((r) => [r.cells.name, r.cells.entry, r.cells.lastWrite !== '']), [['File1', 'C:\\Users\\u\\Pictures\\new.png', true], ['File2', 'C:\\Users\\u\\Pictures\\old.png', false]]);
+  const ac = bookmark(nu, 'ntuser.acmru').rows;
+  assert.deepEqual(ac.map((r) => [r.cells.source, r.cells.entry]), [['5603 (Files or folders search)', 'passwords.xls'], ['5603 (Files or folders search)', 'budget']]);
+  assert.equal(bookmark(nu, 'ntuser.vnc').rows.find((r) => r.cells.name === '00')!.cells.entry, '10.0.0.9:1');
+  const oa = bookmark(nu, 'ntuser.officeaddins').rows[0].cells;
+  assert.deepEqual([oa.app, oa.progId, oa.name, oa.loadBehavior], ['Word', 'Evil.Connect', 'Evil Connect', '3']);
+  assert.equal(bookmark(sw, 'software.officeaddins').rows[0].cells.manifest, 'file:///C:/addins/m.vsto|vstolocal');
+  // Audio registrations.
+  const au = bookmark(nu, 'ntuser.audio').rows[0].cells;
+  assert.deepEqual([au.program, au.input], ['\\Device\\TrueCryptVolumeP\\Tor\\App\\Firefox\\firefox.exe', '{00000000-0000-0000-0000-000000000000}']);
+  assert.equal(au.output, '{0.0.0.00000000}.{e64c029e-480d-424c-a775-2fd663e1442f}');
+  // UserAssist settings notes.
+  const uan = bookmark(nu, 'ntuser.userassist').notes ?? [];
+  assert.ok(uan.some((n) => n.startsWith('UserAssist\\Settings NoLog = 1')));
+  assert.ok(uan.some((n) => n.startsWith('Policies\\Explorer NoInstrumentation = 1')));
+  assert.ok(!uan.some((n) => n.includes('NoEncrypt')));
+  // SOFTWARE.
+  const ld = bookmark(sw, 'software.landesk').rows[0].cells;
+  assert.deepEqual([ld.program, ld.user, ld.runs, ld.first, ld.last], ['C:/Tools/nc.exe', 'CORP\\admin', '4', '2022-06-18 04:26:40.0000000', '2022-06-18 04:26:53.0000000']);
+  assert.ok(!bookmark(sw, 'software.landesk').columns.some((c) => /First|Last Started/.test(c.label) && /\((utc|local|no time zone)/i.test(c.label)));
+  assert.deepEqual(Object.values(bookmark(sw, 'software.networkcards').rows[0].cells).slice(0, 3), ['7', 'Intel(R) PRO/1000 MT', '{11111111-2222-3333-4444-555555555555}']);
+  assert.equal(bookmark(sw, 'software.osversion').rows.find((r) => r.cells.property.startsWith('Service pack'))!.cells.value, 'Service Pack 1');
+  // SAM: hint, deleted user, groups.
+  const us = bookmark(sam, 'sam.users').rows;
+  assert.equal(us.find((r) => r.cells.user === 'analyst')!.cells.hint, 'my dog');
+  const del = us.find((r) => r.cells.rid === '1003')!;
+  assert.deepEqual([del.cells.user, del.cells.state, del.tone], ['olduser', 'Deleted (recovered)', 'deleted']);
+  assert.ok(sam.findNode(del.goto!.nodeId));
+  const gr = bookmark(sam, 'sam.groups').rows;
+  const adm = gr.find((r) => r.cells.group === 'Administrators')!;
+  assert.deepEqual([adm.cells.domain, adm.cells.rid, adm.cells.count, adm.tone], ['Builtin', '544', '3', 'warn']);
+  assert.equal(adm.cells.members, 'S-1-5-21-1-2-3-500, analyst (S-1-5-21-1-2-3-1001), S-1-5-21-9-9-9-1105');
+  assert.ok((bookmark(sam, 'sam.groups').notes ?? [])[0].includes('S-1-5-21-1-2-3;'));
+  assert.equal(gr.find((r) => r.cells.group === 'Remote Desktop Users')!.cells.count, '0');
+  for (const a of [nu, sw]) {
+    for (const bm of a.bookmarks().filter((x) => /adobe|applets|acmru|vnc|officeaddins|audio|landesk|networkcards/.test(x.id))) {
+      for (const r of bm.run().rows) assert.ok(a.findNode(r.goto!.nodeId), `${bm.id} ${r.key}`);
+    }
+  }
+});

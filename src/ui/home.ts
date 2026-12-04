@@ -9,7 +9,7 @@ export function renderHome(plugins: ArtifactPlugin[], upcoming: ToolCard[]): HTM
     const inner = [
       h('div', { class: 'card-top' },
         h('span', { class: 'card-icon' }, pathIcon(c.icon, 24)),
-        href ? h('span', { class: 'pill ready' }, 'Ready') : h('span', { class: 'pill soon' }, 'Coming soon')),
+        href ? null : h('span', { class: 'pill soon' }, 'Coming soon')),
       h('h2', {}, c.title),
       h('p', {}, c.summary),
       h('div', { class: 'chips' }, c.accepts.map((a) => h('span', { class: 'chip' }, a))),
@@ -35,7 +35,5 @@ export function renderHome(plugins: ArtifactPlugin[], upcoming: ToolCard[]): HTM
         upcoming.map((c) => card(c)))),
     h('footer', { class: 'site-foot' },
       h('div', { class: 'wrap' },
-        h('span', {}, 'ForensicChef runs entirely in this page. No server, no uploads.'),
-        h('div', { class: 'grow' }),
-        h('span', {}, 'Evidence is opened read-only and hashed on load (SHA-256).'))));
+        h('span', {}, 'ForensicChef runs entirely in this page.'))));
 }

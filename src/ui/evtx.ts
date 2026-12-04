@@ -59,6 +59,12 @@ class SearchView {
   colFilters = new Map<string, string>();
   sort: { col: string; dir: 1 | -1 } | null = null;
   ms = 0;
+  /** Columns the user picked with the Columns button (event view); kept across searches. */
+  userCols?: string[];
+  /** Columns hidden from a statistics table (by name, lower case). */
+  hiddenStat = new Set<string>();
+  colsOpen = false;
+  colFind = '';
   constructor(readonly kind: 'live' | 'recovered', readonly items: Ev[], readonly redraw: () => void) {
     this.runQuery('');
   }
@@ -69,6 +75,7 @@ class SearchView {
     this.open.clear();
     this.colFilters.clear();
     this.sort = null;
+    this.hiddenStat.clear();
     const t0 = performance.now();
     try {
       const pq = parseQuery(q.trim() || '*');
@@ -436,9 +443,82 @@ export class EvtxApp {
     return side;
   }
 
-  private columnsFor(v: SearchView, res: QResult<Ev>): string[] {
-    if (res.columns) return res.columns;
+  private defaultCols(v: SearchView): string[] {
     return v.kind === 'recovered' ? RECOVERED_COLS : [...DEFAULT_COLS, 'Summary'];
+  }
+
+  private columnsFor(v: SearchView, res: QResult<Ev>): string[] {
+    if (res.columns) {
+      const shown = res.columns.filter((c) => !v.hiddenStat.has(c.toLowerCase()));
+      return shown.length ? shown : res.columns;
+    }
+    return v.userCols?.length ? v.userCols : this.defaultCols(v);
+  }
+
+  /** Every column the user can pick: fields seen in the results (first 20,000 rows), plus Summary. */
+  private availableCols(v: SearchView, res: QResult<Ev>): string[] {
+    if (res.columns) return res.columns;
+    const seen = new Map<string, string>();
+    for (const c of this.defaultCols(v)) seen.set(c.toLowerCase(), c);
+    for (const r of res.rows.slice(0, 20000)) for (const [k] of r.item?.fields ?? []) if (!seen.has(k.toLowerCase())) seen.set(k.toLowerCase(), k);
+    return [...seen.values()];
+  }
+
+  /** The Columns button and its panel: tick fields to show, move them, reset. */
+  private columnsMenu(v: SearchView, res: QResult<Ev>): HTMLElement {
+    const current = this.columnsFor(v, res);
+    const wrap = h('div', { class: 'ev-colmenu' });
+    const btn = h('button', { type: 'button', class: 'btn small', 'aria-expanded': String(v.colsOpen), onclick: () => { v.colsOpen = !v.colsOpen; this.render(); } }, `Columns (${current.length})`);
+    wrap.append(btn);
+    if (!v.colsOpen) return wrap;
+    const set = (cols: string[]) => {
+      if (res.columns) {
+        const keep = new Set(cols.map((c) => c.toLowerCase()));
+        v.hiddenStat = new Set(res.columns.filter((c) => !keep.has(c.toLowerCase())).map((c) => c.toLowerCase()));
+      } else v.userCols = cols;
+      this.render();
+    };
+    const avail = this.availableCols(v, res);
+    const on = new Set(current.map((c) => c.toLowerCase()));
+    const find = h('input', { type: 'search', class: 'filter', placeholder: 'Find a field, Enter', 'aria-label': 'Find a field', value: v.colFind });
+    const list = h('ul', { class: 'ev-collist' });
+    const draw = () => {
+      clear(list);
+      v.colFind = find.value;
+      const needle = find.value.trim().toLowerCase();
+      // Shown columns first, in their order, then the rest A to Z.
+      const order = [...current, ...avail.filter((c) => !on.has(c.toLowerCase())).sort((a, b) => a.localeCompare(b))];
+      for (const c of order) {
+        if (needle && !c.toLowerCase().includes(needle)) continue;
+        const checked = on.has(c.toLowerCase());
+        const idx = current.indexOf(c);
+        const cb = h('input', { type: 'checkbox', checked });
+        cb.addEventListener('change', () => set(checked ? current.filter((x) => x !== c) : [...current, c]));
+        const move = (d: number) => {
+          const next = current.slice();
+          const j = idx + d;
+          if (j < 0 || j >= next.length) return;
+          [next[idx], next[j]] = [next[j], next[idx]];
+          set(next);
+        };
+        list.append(h('li', {},
+          h('label', {}, cb, h('span', { class: 'mono' }, c)),
+          checked ? h('span', { class: 'ev-colmove' },
+            h('button', { type: 'button', class: 'btn small ghost', 'aria-label': `Move ${c} left`, disabled: idx <= 0, onclick: () => move(-1) }, '↑'),
+            h('button', { type: 'button', class: 'btn small ghost', 'aria-label': `Move ${c} right`, disabled: idx >= current.length - 1, onclick: () => move(1) }, '↓')) : null));
+      }
+    };
+    find.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); draw(); } });
+    find.addEventListener('search', draw);
+    draw();
+    wrap.append(h('div', { class: 'ev-colpanel', role: 'dialog', 'aria-label': 'Choose columns' },
+      h('div', { class: 'ev-colhead' },
+        find,
+        h('button', { type: 'button', class: 'btn small ghost', onclick: () => { if (res.columns) v.hiddenStat.clear(); else v.userCols = undefined; this.render(); } }, 'Reset'),
+        h('button', { type: 'button', class: 'btn small', onclick: () => { v.colsOpen = false; this.render(); } }, 'Done')),
+      res.columns ? h('div', { class: 'muted small' }, 'Columns of this query result.') : h('div', { class: 'muted small' }, 'Kept for later searches. A query with | table chooses its own columns.'),
+      list));
+    return wrap;
   }
 
   private cell(r: QRow<Ev>, col: string): string {
@@ -467,6 +547,7 @@ export class EvtxApp {
     const bar = h('div', { class: 'ev-tbar' },
       h('span', {}, filters.length ? `${fmtInt(rows.length)} of ${fmtInt(res.rows.length)} rows` : plural(res.rows.length, 'row')),
       res.transformed ? h('span', { class: 'muted' }, 'Statistics') : h('span', { class: 'muted' }, 'Click a row for all fields, XML and bytes'),
+      this.columnsMenu(v, res),
       h('span', { class: 'pager' },
         pages > 1 ? [
           h('button', { type: 'button', class: 'btn small', disabled: v.page === 0, onclick: () => { v.page--; this.render(); } }, 'Previous'),

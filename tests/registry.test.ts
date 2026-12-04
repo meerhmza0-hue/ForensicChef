@@ -574,3 +574,38 @@ test('User activity and account bookmarks (handbook batch B)', async () => {
     }
   }
 });
+
+test('Settings, hive-wide checks and value slack (handbook batch C)', async () => {
+  const [sys, sw, nu] = await openAll(['SYSTEM', 'SOFTWARE', 'NTUSER.DAT']);
+  const ev = bookmark(sys, 'system.evidencesettings').rows;
+  const get = (label: string) => ev.find((r) => r.cells.setting === label)!;
+  assert.deepEqual([get('Hibernation').cells.value, get('Hibernation').cells.meaning, get('Hibernation').tone], ['0x00000000 (0)', 'Off', 'warn']);
+  assert.equal(get('Crash dump type').cells.meaning, 'None');
+  assert.equal(get('File name tunnelling (max entries)').cells.meaning, 'Off');
+  assert.deepEqual([get('Firewall: PublicProfile').cells.meaning, get('Firewall: PublicProfile').tone], ['Off', 'warn']);
+  assert.equal(get('Firewall: StandardProfile').cells.meaning, 'On');
+  assert.equal(get('Firewall exception: StandardProfile').cells.value, 'C:\\Windows\\Temp\\svc.exe:*:Enabled:svc');
+  assert.deepEqual(bookmark(sys, 'system.knowndlls').rows.map((r) => r.cells.dll), ['kernel32.dll', 'ntdll.dll']);
+  // Recycle Bin bypass.
+  const rb = bookmark(nu, 'ntuser.recyclesettings').rows;
+  assert.deepEqual(rb.map((r) => [r.cells.setting, r.cells.value, r.tone]), [['NukeOnDelete', '1', 'warn'], ['NoRecycleFiles', '1', 'warn']]);
+  // Hive-wide checks.
+  const ck = bookmark(sw, 'software.checks').rows;
+  const find = (check: string) => ck.filter((r) => r.cells.check.startsWith(check));
+  assert.equal(find('Hidden characters in value name')[0].cells.value, 'Up⟨U+202E⟩date');
+  assert.equal(find('Data starts with MZ')[0].cells.value, 'Blob');
+  assert.equal(find('Text holds a Base64 program')[0].cells.value, 'Packed');
+  assert.ok(find('Script or command text').some((r) => r.cells.detail === 'powershell -enc SQBFAFgA' && !r.tone));
+  const big = find('Binary value of 4096 bytes');
+  assert.deepEqual(big.map((r) => [r.cells.value, r.cells.size]), [['BigCfg', '5000']]);
+  assert.equal(ck[0].tone, 'warn', 'highlighted rows first');
+  for (const r of ck) assert.ok(sw.findNode(r.goto!.nodeId));
+  assert.equal(bookmark(sys, 'system.checks').rows.filter((r) => r.tone === 'warn').length, 0);
+  // Value slack: a 64-byte string in a 72-byte cell (68 data bytes) leaves 4 bytes.
+  const hive = new Hive(new Uint8Array(readFileSync(join(FIX, 'clean.hiv'))));
+  const v = hive.get('Software\\Vendor')!.value('Path')!;
+  assert.equal(v.size, 64);
+  assert.equal(v.slack().length, 4);
+  assert.equal(hive.get('Software\\Vendor')!.value('Count')!.slack().length, 0, 'inline data has no slack');
+  assert.equal(hive.get('Software\\Vendor')!.value('Big')!.slack().length, 0, 'big data is not checked for slack');
+});

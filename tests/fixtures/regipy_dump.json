@@ -338,6 +338,26 @@
    "values": []
   },
   {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\{aaaaaaaa-1111-2222-3333-444444444444}",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "NukeOnDelete",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
    "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ComDlg32\\CIDSizeMRU",
    "ts": "2022-06-18 04:26:40",
    "values": [
@@ -561,6 +581,10 @@
    "values": [
     {
      "name": "NoInstrumentation",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "NoRecycleFiles",
      "type": "REG_DWORD"
     }
    ]
@@ -1003,8 +1027,24 @@
    "ts": "2022-06-18 04:26:40",
    "values": [
     {
+     "name": "BigCfg",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "Blob",
+     "type": "REG_BINARY"
+    },
+    {
+     "name": "Packed",
+     "type": "REG_SZ"
+    },
+    {
      "name": "SecurityHealth",
      "type": "REG_EXPAND_SZ"
+    },
+    {
+     "name": "Up\u202edate",
+     "type": "REG_SZ"
     }
    ]
   },
@@ -1479,9 +1519,27 @@
    "values": []
   },
   {
+   "path": "ControlSet001\\Control\\CrashControl",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "CrashDumpEnabled",
+     "type": "REG_DWORD"
+    },
+    {
+     "name": "DumpFile",
+     "type": "REG_EXPAND_SZ"
+    }
+   ]
+  },
+  {
    "path": "ControlSet001\\Control\\FileSystem",
    "ts": "2022-06-18 04:26:40",
    "values": [
+    {
+     "name": "MaximumTunnelEntries",
+     "type": "REG_DWORD"
+    },
     {
      "name": "NtfsDisableLastAccessUpdate",
      "type": "REG_DWORD"
@@ -1499,12 +1557,36 @@
    ]
   },
   {
+   "path": "ControlSet001\\Control\\Power",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "HibernateEnabled",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
    "path": "ControlSet001\\Control\\Session Manager\\AppCompatCache",
    "ts": "2022-06-18 04:26:40",
    "values": [
     {
      "name": "AppCompatCache",
      "type": "REG_BINARY"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Control\\Session Manager\\KnownDLLs",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "kernel32",
+     "type": "REG_SZ"
+    },
+    {
+     "name": "ntdll",
+     "type": "REG_SZ"
     }
    ]
   },
@@ -1859,6 +1941,56 @@
   },
   {
    "path": "ControlSet001\\Services\\LanmanServer",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\PublicProfile",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "EnableFirewall",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\StandardProfile\\AuthorizedApplications\\List",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "C:\\Windows\\Temp\\svc.exe",
+     "type": "REG_SZ"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\StandardProfile\\AuthorizedApplications",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\StandardProfile",
+   "ts": "2022-06-18 04:26:40",
+   "values": [
+    {
+     "name": "EnableFirewall",
+     "type": "REG_DWORD"
+    }
+   ]
+  },
+  {
+   "path": "ControlSet001\\Services\\SharedAccess\\Parameters\\FirewallPolicy",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Services\\SharedAccess\\Parameters",
+   "ts": "2022-06-18 04:26:40",
+   "values": []
+  },
+  {
+   "path": "ControlSet001\\Services\\SharedAccess",
    "ts": "2022-06-18 04:26:40",
    "values": []
   },

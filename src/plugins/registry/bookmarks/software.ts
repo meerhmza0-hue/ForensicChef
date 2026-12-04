@@ -96,6 +96,7 @@ const osVersion: BookmarkDef = {
     const ubr = num(k, 'UBR');
     if (ubr !== undefined) add('Update build revision (UBR)', String(ubr), 'UBR');
     add('Build lab', str(k, 'BuildLabEx') || str(k, 'BuildLab'), 'BuildLabEx');
+    add('Service pack (CSDVersion)', str(k, 'CSDVersion'), 'CSDVersion');
     const installDate = num(k, 'InstallDate');
     if (installDate) add('Install date (UTC)', unixToString(installDate), 'InstallDate');
     const it = k.value('InstallTime');

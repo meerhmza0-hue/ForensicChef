@@ -342,5 +342,5 @@ test('shell items seen in the sample: delegate (CFSF), drive in a root item, con
   assert.equal(items[1].mftEntry, 0x0c234a);
   assert.equal(items[1].mftSeq, 0x1e);
   assert.equal(items[2].kind, 'Control panel category');
-  assert.equal(items[2].name, 'Category 5');
+  assert.equal(items[2].name, 'System and Security');
 });

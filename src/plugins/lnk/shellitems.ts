@@ -10,6 +10,7 @@
 import { ByteReader, guidAt, latin1, utf16z } from '../../core/bytes';
 import { knownFolder } from '../registry/bookmarks/shellitems';
 import { parsePropStore, type PropValue } from './propstore';
+import { CP_CATEGORIES, controlPanelItem } from './controlpanel';
 
 export interface ShellItem {
   index: number;
@@ -133,8 +134,10 @@ function decode(item: Uint8Array, index: number, offset: number): ShellItem {
   if (type === 0x01 && item.length >= 12 && r.u32(4) === 0x39de2184) {
     // Control panel category: signature 0x39DE2184 at 4, category number at 8.
     base.kind = 'Control panel category';
-    base.name = `Category ${r.u32(8)}`;
-    f.push(['Signature', '0x39DE2184'], ['Category number', String(r.u32(8))]);
+    const n = r.u32(8);
+    base.name = CP_CATEGORIES[n] ?? `Category ${n}`;
+    f.push(['Signature', '0x39DE2184'], ['Category number', String(n)]);
+    if (CP_CATEGORIES[n]) f.push(['Category name (Microsoft, Windows 7 and later)', CP_CATEGORIES[n]]);
     return base;
   }
   if (type === 0x00 && item.length >= 10 && r.u32(6) === 0x10141981) return propertyView(base, item, 0x10141981);
@@ -213,8 +216,10 @@ function decode(item: Uint8Array, index: number, offset: number): ShellItem {
   if (type === 0x71 && item.length >= 30) {
     base.kind = 'Control panel';
     const g = guidAt(item, 14);
-    base.name = knownFolder(g);
+    const cp = controlPanelItem(g);
+    base.name = cp || knownFolder(g);
     f.push(['GUID', g]);
+    if (cp) f.push(['Item name (Microsoft)', cp]);
     return base;
   }
   if (type === 0x74 && item.length >= 24 && latin1(item.subarray(6, 10)) === 'CFSF') {

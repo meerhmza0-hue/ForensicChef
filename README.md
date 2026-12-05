@@ -60,11 +60,12 @@ browser, and evidence is never sent to the host.
 | **Amcache** | `Amcache.hve` (+ `.LOG1` / `.LOG2`) | Programs, files, drivers and PnP devices with hashes and first-seen times; dashboard and data views |
 | **SRUM** | `SRUDB.dat` (optional `SOFTWARE` for names) | App resource use, network usage and connections, energy, push notifications, app timeline |
 | **NTFS** | `$MFT`, `$J` + `$Max`, `$LogFile`, `$Boot`, `$I30` | File records, USN change journal and transaction log; paths resolved from `$MFT` when loaded together |
-| **MBR / GPT** | Exported sector files: MBR, GPT, backup GPT, boot sector / `$Boot` | Partition table, disk signature, GPT header and entries, boot sectors |
 | **Prefetch** | `*.pf` or a Prefetch folder | Run counts, last run times, files and volumes loaded, run timeline |
 | **Recycle Bin** | `$I*`, `$R*` or a `$Recycle.Bin` folder | Original paths, sizes and deletion times; download recovered `$R` files (folders as an uncompressed zip) |
 | **LNK and Jump Lists** | `*.lnk`, `*.automaticDestinations-ms`, `*.customDestinations-ms`, Recent folder | Target paths, shell items, volume and network details, property stores, DestList entries, hex view |
 | **Event logs** | `*.evtx` or a Logs folder | Full record decoding, recovered records from unused chunk space, SIEM-style pipe query language |
+
+An MBR / GPT parser (exported sector files and boot sectors) is in the code but switched off for now. Set `ENABLE_DISK` in `src/main.ts` to `true` to bring it back.
 
 You can load a single file, several files, or a whole folder (drag and drop works
 anywhere on the page). Each parser claims only the files it recognises by their

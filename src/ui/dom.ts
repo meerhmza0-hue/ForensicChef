@@ -47,7 +47,8 @@ const ICONS = {
   lock: ['M7 11V7a5 5 0 0 1 10 0v4', 'M5 11h14v10H5z'],
   sun: ['M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M12 2v2', 'M12 20v2', 'M4.9 4.9l1.4 1.4', 'M17.7 17.7l1.4 1.4', 'M2 12h2', 'M20 12h2', 'M4.9 19.1l1.4-1.4', 'M17.7 6.3l1.4-1.4'],
   moon: ['M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'],
-  logo: ['M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z', 'M15.5 15.5L21 21', 'M8 10.5h5', 'M10.5 8v5'],
+  // Lens and bytes: a magnifying lens over rows of hex data.
+  logo: ['M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', 'M15 15l5.5 5.5', 'M6.5 7h2M11 7h2.5', 'M6.5 10h4M13 10h.5', 'M6.5 13h1.5M10.5 13h3'],
 } satisfies Record<string, string[]>;
 
 export type IconName = keyof typeof ICONS;

@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🔍 ForensicChef
+<img src="docs/images/logo.svg" width="96" height="96" alt="ForensicChef logo">
+
+# ForensicChef
 
 **Parse Windows forensic artifacts entirely in your browser.**
 No server, no uploads, no installs. Evidence is opened read-only and never leaves your machine.

@@ -14,12 +14,19 @@ import { evtxPlugin } from './plugins/evtx';
 import type { ArtifactPlugin } from './core/plugin';
 
 /**
+ * The MBR / GPT parser is switched off for now: its card is not on the home
+ * page and #/mbr-gpt is not a route. All its code stays in the repo
+ * (src/plugins/disk, src/ui/disk.ts). Set this to true to bring it back.
+ */
+const ENABLE_DISK = false;
+
+/**
  * Registered parsers. To add a new artifact type (for example Amcache),
  * create src/plugins/<name>/index.ts implementing ArtifactPlugin (with its
  * route and home page card), add it here, and drop its entry from
  * src/ui/upcoming.ts. The core needs no changes.
  */
-const PLUGINS: ArtifactPlugin[] = [registryPlugin, srumPlugin, amcachePlugin, ntfsPlugin, diskPlugin, prefetchPlugin, recycleBinPlugin, lnkPlugin, evtxPlugin];
+const PLUGINS: ArtifactPlugin[] = [registryPlugin, srumPlugin, amcachePlugin, ntfsPlugin, ...(ENABLE_DISK ? [diskPlugin] : []), prefetchPlugin, recycleBinPlugin, lnkPlugin, evtxPlugin];
 
 initTheme();
 new Shell(document.getElementById('app')!, PLUGINS, UPCOMING);

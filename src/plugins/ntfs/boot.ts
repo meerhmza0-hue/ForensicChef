@@ -48,7 +48,7 @@ function hexOf(n: number | bigint, w: number): string {
   return '0x' + n.toString(16).toUpperCase().padStart(w, '0');
 }
 
-/** "DA62-046A-6204-4E27" style grouping of a 64-bit serial. */
+/** "1122-3344-1A2B-3C4D" style grouping of a 64-bit serial. */
 function serial64(v: bigint): string {
   const s = v.toString(16).toUpperCase().padStart(16, '0');
   return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}`;

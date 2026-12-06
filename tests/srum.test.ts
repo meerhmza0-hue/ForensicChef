@@ -50,7 +50,7 @@ test('FILETIME columns format from the stored value', () => {
 
 test('SIDs decode and well-known SIDs are named', () => {
   assert.equal(sidToString(bytes('01 01 00 00 00 00 00 05 12 00 00 00')), 'S-1-5-18');
-  assert.equal(sidToString(bytes('01 05 00 00 00 00 00 05 15 00 00 00 b2 8b ac e1 07 9d 9c 30 66 80 4d 71 e9 03 00 00')), 'S-1-5-21-3786181554-815570183-1900904550-1001');
+  assert.equal(sidToString(bytes('01 05 00 00 00 00 00 05 15 00 00 00 c7 35 3a 42 8e 6b 74 84 55 a1 ae c6 e9 03 00 00')), 'S-1-5-21-1111111111-2222222222-3333333333-1001');
   assert.equal(wellKnownSid('S-1-5-18'), 'SYSTEM');
   assert.equal(wellKnownSid('S-1-5-90-0-13'), 'Window Manager (DWM-13)');
   assert.equal(wellKnownSid('S-1-5-21-1-2-3-1001'), '');

@@ -33,8 +33,8 @@ class W {
 const FT_C = 0x01dd5d4b8a7e3c00n;
 const FT_A = 0x01dd5d4b8b000000n;
 const FT_M = 0x01dd5d4b8c000000n;
-// A version 1 UUID: time 2024-08-01 and node 84:7b:57:26:f2:97.
-const DROID = '{4dd0c060-4fd5-11ef-a24a-847b5726f297}';
+// A version 1 UUID: time 2024-08-01 and node 02:11:22:33:44:55.
+const DROID = '{4dd0c060-4fd5-11ef-a24a-021122334455}';
 
 function fileEntryItem(name: string, mftEntry: number, seq: number): Uint8Array {
   // Type 0x32 (file), size, FAT modified, attributes, short name, then a version 9 0xBEEF0004 block.
@@ -63,7 +63,7 @@ export function makeLnk(opts: { args?: string; tracker?: boolean } = {}): Uint8A
   const ids = idList();
   w.u16(ids.length).bytes(ids);
   // LinkInfo with VolumeID and local base path.
-  const vol = new W().u32(0).u32(3).u32(0x62044e27).u32(0x10).ascii('OS').out();
+  const vol = new W().u32(0).u32(3).u32(0x1a2b3c4d).u32(0x10).ascii('OS').out();
   vol[0] = vol.length;
   const lbp = new W().ascii('C:\\notes.txt').out();
   const liHead = 0x1c;
@@ -74,7 +74,7 @@ export function makeLnk(opts: { args?: string; tracker?: boolean } = {}): Uint8A
   str('C:\\');
   if (opts.args) str(opts.args);
   if (opts.tracker !== false) {
-    w.u32(0x60).u32(0xa0000003).u32(0x58).u32(0).ascii('meer', false).pad(w.len + 12);
+    w.u32(0x60).u32(0xa0000003).u32(0x58).u32(0).ascii('host', false).pad(w.len + 12);
     w.guid('{11111111-2222-3333-4444-555555555555}').guid(DROID).guid('{11111111-2222-3333-4444-555555555555}').guid(DROID);
   }
   w.u32(0);
@@ -88,7 +88,7 @@ test('parses a shortcut: header times, LinkInfo, strings, shell items, tracker',
   assert.match(l.created, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{7}$/);
   assert.equal(l.fileSize, 1234);
   assert.equal(l.linkInfo?.driveType, 'Fixed');
-  assert.equal(l.linkInfo?.driveSerial, '62044E27');
+  assert.equal(l.linkInfo?.driveSerial, '1A2B3C4D');
   assert.equal(l.linkInfo?.volumeLabel, 'OS');
   assert.equal(l.linkInfo?.localBasePath, 'C:\\notes.txt');
   assert.equal(l.targetPath, 'C:\\notes.txt');
@@ -100,8 +100,8 @@ test('parses a shortcut: header times, LinkInfo, strings, shell items, tracker',
   assert.equal(fe.name, 'notes.txt');
   assert.equal(fe.mftEntry, 0x1234);
   assert.equal(fe.mftSeq, 7);
-  assert.equal(l.tracker?.machineId, 'meer');
-  assert.equal(l.tracker?.fileDroidMac, '84:7b:57:26:f2:97');
+  assert.equal(l.tracker?.machineId, 'host');
+  assert.equal(l.tracker?.fileDroidMac, '02:11:22:33:44:55');
   assert.ok(l.tracker?.fileDroidTime.startsWith('2024-07-31') || l.tracker?.fileDroidTime.startsWith('2024-08-01'));
   assert.deepEqual(l.warnings, []);
 });
@@ -153,7 +153,7 @@ test('property store values are decoded and named only when known', () => {
 
 function destEntry(version: number, n: number, path: string, pin: number, trailing?: Uint8Array): Uint8Array {
   const w = new W().u64(0x1122334455667788n).guid('{11111111-2222-3333-4444-555555555555}').guid(DROID)
-    .guid('{11111111-2222-3333-4444-555555555555}').guid(DROID).ascii('meer', false).pad(72 + 16)
+    .guid('{11111111-2222-3333-4444-555555555555}').guid(DROID).ascii('host', false).pad(72 + 16)
     .u32(n).u32(0).u32(0x3f800000).u64(FT_M).u32(pin);
   if (version >= 2) w.u32(0xffffffff).u32(3).u64(0n);
   w.u16(path.length).utf16(path, false);
@@ -175,8 +175,8 @@ test('DestList versions 1, 4 and 6 (with trailing property store)', () => {
     assert.equal(d.entries[0].path, 'C:\\a.txt');
     assert.equal(d.entries[1].streamName, '2');
     assert.equal(d.entries[1].pinStatus, 0);
-    assert.equal(d.entries[0].hostName, 'meer');
-    assert.equal(d.entries[0].fileDroidMac, '84:7b:57:26:f2:97');
+    assert.equal(d.entries[0].hostName, 'host');
+    assert.equal(d.entries[0].fileDroidMac, '02:11:22:33:44:55');
     if (v >= 2) assert.equal(d.entries[0].accessCount, 3);
     if (v === 6) assert.equal(d.entries[0].props.length, 2);
   }

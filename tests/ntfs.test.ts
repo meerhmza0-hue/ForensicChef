@@ -122,15 +122,15 @@ test('NTFS boot sector fields', () => {
   u32(b, 0x1c, 2048);
   u64(b, 0x28, 1000000n); u64(b, 0x30, 786432n); u64(b, 0x38, 2n);
   b[0x40] = 0xf6; b[0x44] = 0x01;
-  u64(b, 0x48, 0xda62046a62044e27n);
+  u64(b, 0x48, 0x112233441a2b3c4dn);
   b[510] = 0x55; b[511] = 0xaa;
   const p = parseBootSector(b);
   assert.equal(p.fs, 'NTFS');
   assert.equal(p.clusterSize, 4096);
   assert.equal(p.mftRecordSize, 1024);
   assert.equal(p.indexRecordSize, 4096);
-  assert.equal(p.serial, 'DA62-046A-6204-4E27');
-  assert.equal(p.serial32, '6204-4E27');
+  assert.equal(p.serial, '1122-3344-1A2B-3C4D');
+  assert.equal(p.serial32, '1A2B-3C4D');
   assert.ok(p.signatureOk);
 });
 

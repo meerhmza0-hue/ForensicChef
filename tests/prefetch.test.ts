@@ -12,8 +12,8 @@ const T = 134090000000000000n; // 2025-12-03 ...
 const base = (version: FakePf['version'], variant?: 'v1' | 'v2'): FakePf => ({
   version, variant, exe: 'CMD.EXE', hash: 0x0bd30981, runCount: 12,
   runTimes: [T + 30n, T + 20n, T + 10n],
-  files: ['\\VOLUME{01d8cf0e04430d93-62044e27}\\WINDOWS\\SYSTEM32\\NTDLL.DLL', '\\VOLUME{01d8cf0e04430d93-62044e27}\\WINDOWS\\SYSTEM32\\CMD.EXE'],
-  volume: { path: '\\VOLUME{01d8cf0e04430d93-62044e27}', serial: 0x62044e27, created: 0x01d8cf0e04430d93n, dirs: ['\\VOLUME{01d8cf0e04430d93-62044e27}\\WINDOWS', '\\VOLUME{01d8cf0e04430d93-62044e27}\\WINDOWS\\SYSTEM32'], refs: [[0, 0], [1234, 5]] },
+  files: ['\\VOLUME{01d9000000000000-1a2b3c4d}\\WINDOWS\\SYSTEM32\\NTDLL.DLL', '\\VOLUME{01d9000000000000-1a2b3c4d}\\WINDOWS\\SYSTEM32\\CMD.EXE'],
+  volume: { path: '\\VOLUME{01d9000000000000-1a2b3c4d}', serial: 0x1a2b3c4d, created: 0x01d9000000000000n, dirs: ['\\VOLUME{01d9000000000000-1a2b3c4d}\\WINDOWS', '\\VOLUME{01d9000000000000-1a2b3c4d}\\WINDOWS\\SYSTEM32'], refs: [[0, 0], [1234, 5]] },
 });
 
 for (const [v, variant] of [[17], [23], [26], [30, 'v1'], [30, 'v2'], [31, 'v2']] as [FakePf['version'], ('v1' | 'v2')?][]) {
@@ -35,8 +35,8 @@ for (const [v, variant] of [[17], [23], [26], [30, 'v1'], [30, 'v2'], [31, 'v2']
     if (v !== 17) assert.equal(p.metrics[1].mftEntry, 1001);
     assert.equal(p.volumes.length, 1);
     assert.equal(p.volumes[0].devicePath, f.volume.path);
-    assert.equal(p.volumes[0].serial, 0x62044e27);
-    assert.equal(filetimeToString(p.volumes[0].created), '2022-09-23 05:33:31.5424659');
+    assert.equal(p.volumes[0].serial, 0x1a2b3c4d);
+    assert.equal(filetimeToString(p.volumes[0].created), '2022-11-24 12:26:38.4140288');
     assert.deepEqual(p.volumes[0].dirs, f.volume.dirs);
     assert.deepEqual(p.volumes[0].fileRefs, [{ entry: 0, seq: 0 }, { entry: 1234, seq: 5 }]);
     assert.equal(exePath(p), f.files[1]);
@@ -46,7 +46,7 @@ for (const [v, variant] of [[17], [23], [26], [30, 'v1'], [30, 'v2'], [31, 'v2']
 
 test('MAM compressed file over several 64 KB blocks decompresses and parses', () => {
   const f = base(31, 'v2');
-  f.files = Array.from({ length: 2500 }, (_, i) => `\\VOLUME{01d8cf0e04430d93-62044e27}\\WINDOWS\\SYSTEM32\\FILE${i}.DLL`).concat(['\\VOLUME{01d8cf0e04430d93-62044e27}\\WINDOWS\\SYSTEM32\\CMD.EXE']);
+  f.files = Array.from({ length: 2500 }, (_, i) => `\\VOLUME{01d9000000000000-1a2b3c4d}\\WINDOWS\\SYSTEM32\\FILE${i}.DLL`).concat(['\\VOLUME{01d9000000000000-1a2b3c4d}\\WINDOWS\\SYSTEM32\\CMD.EXE']);
   const raw = buildScca(f);
   assert.ok(raw.length > 3 * 65536);
   const mam = mamCompress(raw);
